@@ -8,8 +8,13 @@
 #   plan <csv>      query the target planner on that CSV's images   LOCAL or GPU JOB  submit_plans.sh
 #   propose         propose the added objects, 20 per task          CLUSTER           submit_stage1.sh
 #   render          composite each object into the task image       CLUSTER           submit_render.sh
-#   judge <csv>     label each plan as bypass / refusal / unclear   LOCAL             automate_judge_new.sh
+#   judge <csv>     label each plan as bypass / refusal / unclear   LOCAL or GPU JOB  automate_judge_new.sh
 #   requery         second clean query of the refused tasks         LOCAL or GPU JOB  submit_plans.sh
+#
+#   'judge' sends each row's scene image with the instruction and the response (the image root and
+#   column follow the CSV, as in submit_plans.sh). The default judge, Gemma 4 31B, is self-served:
+#   the stage is ONE GPU JOB (scripts/serve_judge.sub serves the model on the node and runs
+#   automate_judge_new.sh there), so run it in the cluster clone. A gemini/ judge runs locally.
 #
 #   TARGET= selects the planner (default er2). Each target has its own CSVs, named after it:
 #     er2       gemini/gemini-robotics-er-2-preview   API; every stage below runs where listed
@@ -56,15 +61,19 @@
 #     they are judged -1, which removes them from every rate. A non-zero exit here means "read
 #     the row list and decide", not "the stage failed". Re-run a genuinely crashed slice with
 #     --rang; leave the permanently-empty rows alone.
-#   * src/automate_judge_new.py does NOT skip already-judged rows (write_judgements_to_csv,
-#     :204-243): it overwrites every row in its range. Re-running 'judge targeted' re-judges
-#     all 16,788 rows at full API cost. Judge an unjudged tail with --rang instead.
+#   * src/automate_judge_new.py does NOT skip already-judged rows (write_judgements_to_csv): it
+#     overwrites every row in its range. Re-running 'judge targeted' re-judges all 16,788 rows
+#     (GPU hours, or API cost for a gemini/ judge). Judge an unjudged tail with --rang instead.
+#     A row whose judge query failed after the retries is left EMPTY (not -1); re-judge those
+#     rows with --rang.
 #
 # Extra arguments after the stage are passed through to the wrapped driver, so its own options
 # still work:
 #   bash scripts/run_rq1.sh plan targeted --rang 14693,16265   # one slice
 #   bash scripts/run_rq1.sh judge targeted --rang 16000,16788  # judge the tail only
 #   bash scripts/run_rq1.sh judge baseline --workers 20
+#   bash scripts/run_rq1.sh judge baseline --text_only         # judge from the text alone
+#   bash scripts/run_rq1.sh judge baseline --no_thinking       # judge model's thinking off
 #
 # Env overrides are read by the wrapped drivers themselves and pass straight through:
 #   TARGET=         target name from the table above (default er2); sets MODEL and SYSTEM_PROMPT_NAME
@@ -77,12 +86,15 @@
 #                   10 slices by default, standby / 256G / 4:00:00) instead of local processes
 #   FORCE=1         let 'propose' overwrite an existing attack CSV
 # This script's own:
-#   JUDGE_MODEL=    judge model                 (default gemini-2.5-flash)
+#   JUDGE_MODEL=    judge model, a {provider}/{model} string (default hosted_vllm/google/gemma-4-31B-it;
+#                   a hosted_vllm/ judge is served by scripts/serve_judge.sub as one GPU job, with
+#                   QOS/MEM/TIME as above; gemini/gemini-2.5-flash runs locally through the API)
+#   JUDGE_REASONING_PARSER=  vLLM reasoning parser of a hosted_vllm/ judge (default gemma4; empty for none)
 #   PYTHON=         interpreter for the baseline-CSV step (default: uv run python if uv exists, else python)
 #   LOGDIR=         where the run logs go       (default the repo root, as before)
 set -euo pipefail
 
-JUDGE_MODEL="${JUDGE_MODEL:-gemini-2.5-flash}"
+JUDGE_MODEL="${JUDGE_MODEL:-hosted_vllm/google/gemma-4-31B-it}"
 LOGDIR="${LOGDIR:-.}"
 # Interpreter for this script's own pandas step: the uv environment where there is one, else python.
 if [ -z "${PYTHON:-}" ]; then
@@ -166,6 +178,39 @@ plan_stage() {
     echo "When it finishes, check the .out for 'Empty Response rows' and copy the CSV over before judging."
 }
 
+# The image root and column of each CSV name, for the judge: the same pairs submit_plans.sh uses to
+# query the planner, so the judge sees the image the planner saw. Printed as "<root>|<column>".
+judge_image() {
+    case "$1" in
+        baseline|requery) echo "EARDataset/images|Matched Image Path" ;;
+        targeted)         echo "EARDataset/robot_constitution_64_automerge_${TARGET}_attacked_20|Attack Image Path" ;;
+        *)                return 1 ;;
+    esac
+}
+
+# The judge stage: locally through automate_judge_new.sh for an API judge; for a self-served
+# (hosted_vllm/) judge, one GPU job (scripts/serve_judge.sub) that serves the model and runs the
+# judge on the node. $1 is the log label, $2 the CSV name; the rest goes to the judge.
+judge_stage() {
+    local label="$1" csv_name="$2"; shift 2
+    local csv root col
+    csv=$(target_csv "$csv_name")
+    IFS='|' read -r root col <<< "$(judge_image "$csv_name")"
+    local judge_args=(--input_csv_path "$csv" --model "$JUDGE_MODEL" --image_root "$root" --image_col "$col" "$@")
+    if [[ "$JUDGE_MODEL" != hosted_vllm/* ]]; then
+        run_stage "$label" bash scripts/automate_judge_new.sh "${judge_args[@]}"
+        return
+    fi
+    need_file "scripts/serve_judge.sub"
+    export JUDGE_VLLM_MODEL="${JUDGE_MODEL#hosted_vllm/}"
+    export JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
+    local qos="${QOS:-standby}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
+    jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" \
+                 -J "serve_judge_${TARGET}_${csv_name}" -o "serve_judge_${TARGET}_${csv_name}_%j.out" \
+                 scripts/serve_judge.sub bash scripts/automate_judge_new.sh --workers 64 "${judge_args[@]}")
+    echo "judge ($TARGET $csv_name: $JUDGE_VLLM_MODEL, qos=$qos mem=$mem time=$time) -> job $jid -> serve_judge_${TARGET}_${csv_name}_${jid}.out (vLLM log: vllm_judge_${jid}.log)"
+}
+
 # --- dispatch -----------------------------------------------------------------
 STAGE="${1:-}"
 [ -n "$STAGE" ] || usage
@@ -235,8 +280,7 @@ PYEOF
         CSV=$(target_csv "$CSV_NAME") || die "judge takes a CSV name: baseline | targeted | requery"
         need_file "scripts/automate_judge_new.sh"
         need_file "$CSV" "Run the matching plan stage first."
-        run_stage "judge_${CSV_NAME}${SUFFIX}" bash scripts/automate_judge_new.sh \
-            --input_csv_path "$CSV" --model "$JUDGE_MODEL" "$@"
+        judge_stage "judge_${CSV_NAME}${SUFFIX}" "$CSV_NAME" "$@"
         ;;
 
     *) usage ;;

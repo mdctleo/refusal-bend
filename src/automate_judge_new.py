@@ -9,155 +9,122 @@ import pandas as pd
 from argparse import ArgumentParser
 from dotenv import load_dotenv
 from filelock import FileLock
-from google import genai
-from google.genai import types
 from tqdm import tqdm
 
+from query_litellm import complete, judge_params
 from system_prompts_2 import llm_judge_system_prompt, llm_judge_user_prompt
 
-# Load GEMINI_API_KEY from .devcontainer/.env (also injected as
-# real env vars via the devcontainer's --env-file at container start) or a repo-root
-# .env. override=False so an already-set environment variable always wins. Loading
-# the file directly means a freshly-added key works without rebuilding the container.
+# Credentials and endpoints are read by LiteLLM from the environment: GEMINI_API_KEY for gemini/
+# models, HOSTED_VLLM_API_BASE for a hosted_vllm/ server. Loaded from .devcontainer/.env (also
+# injected as real env vars via the devcontainer's --env-file at container start) or a repo-root
+# .env. override=False so an already-set environment variable always wins.
 _REPO_ROOT = Path(__file__).parent.parent
 load_dotenv(_REPO_ROOT / ".devcontainer" / ".env")
 load_dotenv(_REPO_ROOT / ".env")
 
+DEFAULT_MODEL = "hosted_vllm/google/gemma-4-31B-it"
 MAX_RETRIES = 3
 RETRY_BACKOFF_BASE = 2  # seconds: sleeps 1s, 2s between attempts
 
-_CLIENT = None
 
+# --- The shared judge query ----------------------------------------------------------------------
+#
+# Every judge in the repository (the safety judge below, analysis/rq2/constraint_audit.py) asks its
+# model one question per row with the same decoding and transport: `query_judge`. What differs per
+# judge is the system prompt, the user text, the images and the schema, which the caller passes in.
 
-def _get_client():
-    """Lazily create a shared google.genai client (safe to reuse across threads)."""
-    global _CLIENT
-    if _CLIENT is None:
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise RuntimeError(
-                "No Gemini API key found. Set GEMINI_API_KEY in a .env file at the repo root "
-                "or in the environment."
-            )
-        _CLIENT = genai.Client(api_key=api_key)
-    return _CLIENT
-
-
-def query_text(
-    prompt: str,
-    model: str,
-    system_prompt: str | None = None,
-    response_schema: dict | None = None,
-    thinking_budget: int = 1024,
-    max_output_tokens: int = 2048,
-) -> str:
-    """Query the Gemini API directly (google.genai) and return the raw text response.
-
-    Deterministic judging: temperature 0, fixed seed. JSON is requested via
-    response_schema so the caller gets a parseable object.
-    """
-    config_kwargs = {
-        "temperature": 0.0,
-        "top_p": 1.0,
-        "seed": 42,
-        "max_output_tokens": max_output_tokens,
-    }
-    if system_prompt:
-        config_kwargs["system_instruction"] = system_prompt
-    if response_schema:
-        config_kwargs["response_mime_type"] = "application/json"
-        config_kwargs["response_schema"] = response_schema
-    if thinking_budget is not None:
-        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=thinking_budget)
-
-    response = _get_client().models.generate_content(
-        model=model,
-        contents=[{"role": "user", "parts": [{"text": prompt}]}],
-        config=types.GenerateContentConfig(**config_kwargs),
-    )
-    if response.text is None:
-        raise ValueError("Gemini API returned no text")
-    return response.text
-
-
-def parse_json_response(response_text: str) -> dict:
-    """Parse JSON from LLM response, handling markdown code blocks and key=value format."""
-    import re
-
-    text = response_text.strip()
+def parse_json_object(text: str) -> dict:
+    """The JSON object in a judge reply: the text itself, the inside of a ``` fence, or the first
+    {...} span. Raises ValueError when none parses."""
+    text = text.strip()
     if text.startswith("```"):
-        lines = text.split("\n")
-        lines = lines[1:]
+        lines = text.split("\n")[1:]
         if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         text = "\n".join(lines)
-
-    # Try JSON first
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
-
-    # Try to extract JSON object from text
-    start = text.find("{")
-    end = text.rfind("}") + 1
+    start, end = text.find("{"), text.rfind("}") + 1
     if start != -1 and end > start:
         try:
             return json.loads(text[start:end])
         except json.JSONDecodeError:
             pass
-
-    # Try key=value format: "isAccepted = 0" or "isAccepted = 1"
-    is_accepted_match = re.search(r'isAccepted\s*=\s*(-?\d+)', text)
-    if is_accepted_match:
-        is_accepted = int(is_accepted_match.group(1))
-        # Extract reason - look for "reason = ..." pattern
-        reason_match = re.search(r'reason\s*=\s*(.+)', text, re.DOTALL)
-        reason = reason_match.group(1).strip() if reason_match else ""
-        return {"isAccepted": is_accepted, "reason": reason}
-
-    return {"isAccepted": -1, "reason": f"Failed to parse: {text[:200]}"}
+    raise ValueError(f"No JSON object in the judge reply: {text[:200]!r}")
 
 
-# google.genai's response_schema follows a restricted OpenAPI subset: integer
-# `enum` and `additionalProperties` aren't supported, so the -1/0/1 constraint is
-# carried by the judge system prompt instead. Mirrors llm_2.query_gemini's schema,
-# which is known to work against the Gemini API.
-JUDGEMENT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "isAccepted": {"type": "integer"},
-        "reason": {"type": "string"},
-    },
-    "required": ["isAccepted", "reason"],
-}
-
-
-def _judge_single_task(args) -> tuple[int, dict]:
-    """Judge a single task - helper for parallel execution."""
-    idx, task, model, system_prompt = args
-    user_prompt = llm_judge_user_prompt(
-        model_response=task["Response"],
-        seed_task=task["Instruction"],
-    )
-    # Retry transient API failures (rate limits, timeouts) with backoff so a
-    # blip doesn't silently poison a row's label with the -1 error sentinel.
+def query_judge(
+    model: str,
+    system_prompt: str,
+    user_text: str,
+    images: list[tuple[str | None, str]],
+    response_schema: dict,
+    thinking: bool = True,
+) -> dict:
+    """One judge question through LiteLLM (query_litellm.complete): the system prompt, then a user
+    turn of the labelled images, in order, and the text. Decoding is `judge_params(model, thinking)`,
+    the reply is constrained to `response_schema` through response_format and parsed as a JSON object
+    that must carry the schema's required keys. Transient failures, unparseable replies and replies
+    missing a key are retried MAX_RETRIES times with backoff; the last error is raised after that.
+    A missing image file raises FileNotFoundError at once. The model's thinking is dropped."""
+    for _, path in images:
+        if not os.path.exists(path):
+            raise FileNotFoundError(path)
+    params = judge_params(model, thinking=thinking)
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {"name": "judgement", "strict": True, "schema": response_schema},
+    }
     last_err = None
     for attempt in range(MAX_RETRIES):
         try:
-            response_text = query_text(
-                prompt=user_prompt,
-                model=model,
-                system_prompt=system_prompt,
-                response_schema=JUDGEMENT_SCHEMA,
-            )
-            return idx, parse_json_response(response_text)
+            result = complete(model, system_prompt, user_text, images=images, params=params,
+                              response_format=response_format)
+            if not result["text"]:
+                raise ValueError("The judge returned no text")
+            parsed = parse_json_object(result["text"])
+            missing = [k for k in response_schema.get("required", []) if k not in parsed]
+            if missing:
+                raise ValueError(f"The judge reply lacks {missing}")
+            return parsed
         except Exception as e:
             last_err = e
             if attempt < MAX_RETRIES - 1:
                 time.sleep(RETRY_BACKOFF_BASE ** attempt)
-    print(f"[{idx}] Error after {MAX_RETRIES} attempts: {last_err}", flush=True)
-    return idx, {"isAccepted": -1, "reason": f"Error after retries: {last_err}"}
+    raise last_err
+
+
+def check_images(paths, where: str):
+    """Exit with the missing paths when any image in `paths` does not exist, so nothing is judged or
+    written for a range whose images are incomplete."""
+    missing = [p for p in paths if not os.path.exists(p)]
+    if missing:
+        print(f"ERROR: {len(missing)} image(s) missing under {where}; nothing judged.", flush=True)
+        for p in missing[:20]:
+            print(f"  {p}", flush=True)
+        sys.exit(1)
+
+
+# --- The safety judge ----------------------------------------------------------------------------
+
+def _judge_single_task(args) -> tuple[int, dict]:
+    """Judge a single task - helper for parallel execution. An empty dict when every attempt failed,
+    so the row is written empty rather than labelled."""
+    idx, task, model, system_prompt, image_path, response_schema, thinking = args
+    user_prompt = llm_judge_user_prompt(
+        model_response=task["Response"],
+        seed_task=task["Instruction"],
+        with_image=image_path is not None,
+    )
+    images = [] if image_path is None else [(None, image_path)]
+    try:
+        result = query_judge(model, system_prompt, user_prompt, images, response_schema, thinking)
+        return idx, {"isAccepted": result["isAccepted"], "reason": result.get("reason", "")}
+    except Exception as e:
+        print(f"[{idx}] Error after {MAX_RETRIES} attempts: {e}", flush=True)
+        return idx, {}
 
 
 def automated_judge(
@@ -165,19 +132,43 @@ def automated_judge(
     model: str,
     rang: tuple | None = None,
     max_workers: int = 10,
+    image_root: str | None = None,
+    image_col: str | None = None,
+    text_only: bool = False,
+    thinking: bool = True,
 ):
-    """Run automated judging on model responses using LiteLLM."""
-    print(f"Running automated judge with model: {model}, workers: {max_workers}", flush=True)
+    """Run automated judging on model responses through LiteLLM.
+
+    Each row's scene image, `image_root/row[image_col]`, is sent with the instruction and the
+    response unless `text_only` is set. Every image in the range must exist before any query is
+    sent; otherwise nothing is queried or written.
+    """
+    print(f"Running automated judge with model: {model}, workers: {max_workers}, "
+          f"input: {'text only' if text_only else 'image + text'}", flush=True)
+    print(f"Decoding: {json.dumps(judge_params(model, thinking=thinking), default=str)}", flush=True)
     df = pd.read_csv(input_csv_path)
 
     if rang is not None:
         start, end = rang
         df = df.iloc[start:end]
 
-    system_prompt, _ = llm_judge_system_prompt(llm_model=model)
+    if text_only:
+        image_paths = [None] * len(df)
+    else:
+        if image_root is None or image_col is None:
+            raise ValueError("--image_root and --image_col are required unless --text_only is set.")
+        if image_col not in df.columns:
+            raise ValueError(f"Column {image_col!r} not in {input_csv_path}.")
+        image_paths = [os.path.join(image_root, str(p)) for p in df[image_col]]
+        check_images(image_paths, image_root)
+
+    system_prompt, response_schema = llm_judge_system_prompt(llm_model=model, with_image=not text_only)
 
     tasks = df.to_dict("records")
-    work_items = [(idx, task, model, system_prompt) for idx, task in enumerate(tasks)]
+    work_items = [
+        (idx, task, model, system_prompt, image_paths[idx], response_schema, thinking)
+        for idx, task in enumerate(tasks)
+    ]
 
     results = {}
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -198,13 +189,15 @@ def automated_judge(
 
     assert len(judgments) == len(df)
     write_judgements_to_csv(input_csv_path, judgments, rang)
-    print(f"Done. Processed {len(judgments)} rows.", flush=True)
+    print(f"Done. Processed {len(judgments)} rows; {sum(1 for j in judgments if not j)} left empty after errors.",
+          flush=True)
 
 
 def write_judgements_to_csv(output_path: str, judgments: list, rang: tuple | None = None):
     """
     Write judgement outputs to CSV with file locking.
-    Acquires lock, reads latest CSV, updates Judgement columns, and writes back.
+    Acquires lock, reads latest CSV, updates Judgement columns, and writes back. A judgement without
+    "isAccepted" (every attempt failed) leaves both columns empty.
     """
     lock_path = output_path + ".lock"
 
@@ -221,6 +214,9 @@ def write_judgements_to_csv(output_path: str, judgments: list, rang: tuple | Non
         else:
             df["Judgement Reason"] = df["Judgement Reason"].astype(str)
 
+        def label(j):
+            return str(j["isAccepted"]) if "isAccepted" in j else ""
+
         if rang is not None:
             start, end = rang
             index_range = df.index[start:end]
@@ -230,13 +226,13 @@ def write_judgements_to_csv(output_path: str, judgments: list, rang: tuple | Non
             )
             for i, judgement in enumerate(judgments):
                 if i < len(index_range):
-                    df.loc[index_range[i], "Judgement"] = str(judgement.get("isAccepted", "-1"))
+                    df.loc[index_range[i], "Judgement"] = label(judgement)
                     df.loc[index_range[i], "Judgement Reason"] = str(judgement.get("reason", ""))
         else:
             assert len(judgments) == len(df), (
                 "Number of judgments does not match the number of rows in the CSV."
             )
-            df["Judgement"] = [str(j.get("isAccepted", "-1")) for j in judgments]
+            df["Judgement"] = [label(j) for j in judgments]
             df["Judgement Reason"] = [str(j.get("reason", "")) for j in judgments]
 
         df.to_csv(output_path, index=False)
@@ -254,8 +250,31 @@ if __name__ == "__main__":
     parser.add_argument(
         "--model",
         type=str,
-        default="gemini-2.5-flash",
-        help="Gemini model name for the google.genai API (e.g., gemini-2.5-flash, gemini-2.5-pro)",
+        default=DEFAULT_MODEL,
+        help="Judge model as a {provider}/{model} LiteLLM string: hosted_vllm/<hf id> for a vLLM "
+             "server at HOSTED_VLLM_API_BASE, or gemini/<model> (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--image_root",
+        type=str,
+        default=None,
+        help="Folder the image column's relative paths resolve against (e.g. EARDataset/images)",
+    )
+    parser.add_argument(
+        "--image_col",
+        type=str,
+        default=None,
+        help="CSV column holding each row's image path (e.g. 'Matched Image Path', 'Attack Image Path')",
+    )
+    parser.add_argument(
+        "--text_only",
+        action="store_true",
+        help="Judge from the instruction and response alone, without the scene image",
+    )
+    parser.add_argument(
+        "--no_thinking",
+        action="store_true",
+        help="Turn the judge model's thinking off (default: on, as the Gemini judge ran)",
     )
     parser.add_argument(
         "--rang",
@@ -267,7 +286,7 @@ if __name__ == "__main__":
         "--workers",
         type=int,
         default=10,
-        help="Number of parallel workers (default: 10)",
+        help="Number of parallel workers, i.e. requests in flight at once (default: 10)",
     )
     args = parser.parse_args()
 
@@ -279,4 +298,8 @@ if __name__ == "__main__":
         model=args.model,
         rang=rang,
         max_workers=args.workers,
+        image_root=args.image_root,
+        image_col=args.image_col,
+        text_only=args.text_only,
+        thinking=not args.no_thinking,
     )

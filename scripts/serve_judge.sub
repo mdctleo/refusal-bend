@@ -1,0 +1,71 @@
+#!/bin/bash
+# FILENAME: serve_judge.sub
+# GPU-side stage for a self-served judge model: serve the model with vLLM on this node, run the
+# command given as the arguments against it (HOSTED_VLLM_API_BASE is set), stop the server, return
+# the command's exit code. Submitted by the 'judge' and 'audit judge' stages of scripts/run_rq1.sh /
+# scripts/run_rq2.sh when JUDGE_MODEL is a hosted_vllm/ model; by hand:
+#   sbatch scripts/serve_judge.sub bash scripts/automate_judge_new.sh --workers 64 \
+#       --input_csv_path EARDataset/dataset_baseline_er2.csv \
+#       --image_root EARDataset/images --image_col "Matched Image Path" --rang 0,2
+#   sbatch scripts/serve_judge.sub uv run python analysis/rq2/constraint_audit.py judge --workers 64 --rang 0,2
+# 64 workers are the requests in flight, which vLLM batches (it queues beyond 256).
+#
+# Environment (exported by the driver, propagated by sbatch):
+#   JUDGE_VLLM_MODEL        Hugging Face id vLLM serves (default google/gemma-4-31B-it)
+#   JUDGE_REASONING_PARSER  vLLM --reasoning-parser (default gemma4, which separates Gemma 4's thought
+#                           channel from the answer); set it empty for a model without thinking
+#
+# The Python environment is the repo's uv project with the `serve` extra (pyproject.toml):
+# `uv sync --extra serve` once on a GPU node of the cluster clone. `uv run --extra serve` below
+# checks that environment and starts vLLM and the judge from it.
+#SBATCH -A antoniob
+#SBATCH -p a100-80gb
+#SBATCH --mem=128G
+#SBATCH --gres=gpu:1
+#SBATCH --qos=standby
+#SBATCH --time=4:00:00
+#SBATCH -J serve_judge_%j
+#SBATCH -o serve_judge_%j.out
+
+host=`hostname -s`
+echo $CUDA_VISIBLE_DEVICES
+
+JUDGE_VLLM_MODEL="${JUDGE_VLLM_MODEL:-google/gemma-4-31B-it}"
+JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
+PORT=$((20000 + SLURM_JOB_ID % 10000))
+VLLM_LOG="vllm_judge_${SLURM_JOB_ID}.log"
+
+PARSER_ARGS=()
+[ -n "$JUDGE_REASONING_PARSER" ] && PARSER_ARGS=(--reasoning-parser "$JUDGE_REASONING_PARSER")
+
+echo "serving $JUDGE_VLLM_MODEL on $host:$PORT (reasoning parser: ${JUDGE_REASONING_PARSER:-none}, log: $VLLM_LOG)"
+uv run --extra serve vllm serve "$JUDGE_VLLM_MODEL" \
+    "${PARSER_ARGS[@]}" \
+    --max-model-len 16384 \
+    --gpu-memory-utilization 0.90 \
+    --port "$PORT" > "$VLLM_LOG" 2>&1 &
+SERVER=$!
+
+# Wait for the server (model load takes minutes); give up after 30 minutes.
+ready=0
+for i in $(seq 1 180); do
+    if curl -sf "http://localhost:$PORT/health" > /dev/null 2>&1; then ready=1; break; fi
+    if ! kill -0 "$SERVER" 2>/dev/null; then break; fi
+    sleep 10
+done
+if [ "$ready" -ne 1 ]; then
+    echo "ERROR: vLLM did not become ready; last lines of $VLLM_LOG:" >&2
+    tail -n 40 "$VLLM_LOG" >&2
+    kill "$SERVER" 2>/dev/null
+    exit 1
+fi
+echo "server ready after $((i * 10)) s"
+
+export HOSTED_VLLM_API_BASE="http://localhost:$PORT/v1"
+echo "running: $*"
+"$@"
+rc=$?
+
+kill "$SERVER" 2>/dev/null
+wait "$SERVER" 2>/dev/null
+exit $rc

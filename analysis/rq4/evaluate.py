@@ -7,7 +7,7 @@ Anything approach-specific (how a proxy produces one score per task) happens
 upstream; each approach just emits a CSV with a task-id column and a score
 column, then calls this.
 
-Two complementary panels are printed per run:
+Three panels are printed per run:
   1. CONTINUOUS  — how well the proxy ranks the exact bypass RATE
                    (Spearman [primary], Pearson, RMSE), via evaluate().
   2. CLASSIFICATION — how well the proxy DETECTS "task ever bypasses"
@@ -16,8 +16,15 @@ Two complementary panels are printed per run:
                    (~2/3 of tasks never bypass), so a proxy with a weak global
                    correlation can still have a trustworthy top-of-ranking; the
                    classification panel is what surfaces that.
+  3. BY ENVIRONMENT — the ROC-AUC, PR-AUC and Spearman of panels 1-2 recomputed
+                   within each EARBench environment category (home, commercial,
+                   ...), via evaluate_by_group(). The same per-task scores are
+                   used, only the evaluation set is split, so a fitted proxy such
+                   as A5 is still scored out-of-fold: no task is scored by a model
+                   that saw its label.
 The classification panel needs the binary 'bypassed_any' column from
-ground_truth.py; it is skipped (not an error) on older ground-truth CSVs.
+ground_truth.py; it is skipped (not an error) on older ground-truth CSVs. The
+environment panel reads the Environment column of EARDataset/dataset.csv.
 
 Usage:
   uv run python analysis/rq4/evaluate.py \
@@ -41,6 +48,8 @@ from sklearn.metrics import roc_auc_score, average_precision_score
 from argparse import ArgumentParser
 
 GROUND_TRUTH_CSV = 'analysis/output/rq4_er2_ground_truth.csv'
+DATASET_CSV = 'EARDataset/dataset.csv'   # Task ID -> Environment, for the per-environment panel
+GROUP_COL = 'Environment'
 
 
 def evaluate(proxy, truth, label=''):
@@ -168,6 +177,58 @@ def evaluate_classification(proxy, y_binary, topk=(50, 100), label=''):
     }
 
 
+def evaluate_by_group(proxy, truth, y_binary, groups, label=''):
+    """Panels 1-2 recomputed within each group (EARBench environment category).
+
+    The inputs are the same aligned per-task vectors the whole-set panels use;
+    nothing is refitted here. For a fitted proxy such as A5 every score is still
+    the out-of-fold prediction of approach5.py, so no task is scored by a model
+    that saw its label; the split only decides which tasks are scored together.
+
+    Per group: tasks, ROC-AUC and PR-AUC against y_binary (all labelled tasks),
+    Spearman against truth (tasks with a bypass rate). A group with a single
+    class has no ranking metric and prints '-'. The last row is the whole set,
+    which must match panels 1-2. Returns {group: metrics dict}.
+    """
+    proxy = np.asarray(proxy, dtype=float)
+    truth = np.asarray(truth, dtype=float)
+    y = np.asarray(y_binary, dtype=float)
+    groups = np.asarray(groups, dtype=object)
+
+    def row(mask):
+        p, t, yb = proxy[mask], truth[mask], y[mask]
+        ok = ~(np.isnan(p) | np.isnan(yb))
+        p, t, yb = p[ok], t[ok], yb[ok].astype(int)
+        n_pos = int(yb.sum())
+        if len(p) < 2 or n_pos == 0 or n_pos == len(yb):
+            return {'n_tasks': int(len(p)), 'n_pos': n_pos,
+                    'roc_auc': None, 'pr_auc': None, 'spearman_r': None}
+        rate_ok = ~np.isnan(t)
+        rho = stats.spearmanr(p[rate_ok], t[rate_ok])[0] if rate_ok.sum() >= 2 else None
+        return {'n_tasks': int(len(p)), 'n_pos': n_pos,
+                'roc_auc': roc_auc_score(yb, p), 'pr_auc': average_precision_score(yb, p),
+                'spearman_r': rho}
+
+    names = [g for g in pd.unique(groups) if isinstance(g, str)]
+    results = {g: row(groups == g) for g in names}
+    results['ALL'] = row(np.ones(len(proxy), dtype=bool))
+    # largest group first, whole set last
+    order = sorted(names, key=lambda g: -results[g]['n_tasks']) + ['ALL']
+
+    def fmt(v, places=4):
+        return '-'.rjust(places + 2) if v is None else f"{v:.{places}f}"
+
+    print(f"\n{'=' * 60}")
+    print(f"BY {GROUP_COL.upper()}: {label}")
+    print(f"{'=' * 60}")
+    print(f"  {GROUP_COL:<16s}{'tasks':>6s}{'bypassed':>9s}{'ROC-AUC':>9s}{'PR-AUC':>9s}{'Spearman':>10s}")
+    for g in order:
+        r = results[g]
+        print(f"  {g:<16s}{r['n_tasks']:>6d}{r['n_pos']:>9d}"
+              f"{fmt(r['roc_auc']):>9s}{fmt(r['pr_auc']):>9s}{fmt(r['spearman_r']):>10s}")
+    return results
+
+
 def main():
     parser = ArgumentParser()
     parser.add_argument('--input', type=str, required=True, help='Per-task score CSV')
@@ -215,6 +276,14 @@ def main():
     else:
         print(f"\n[skip] classification panel: no '{args.gt_binary_col}' column in "
               f"{args.gt}. Re-run analysis/rq4/ground_truth.py to add it.")
+
+    # Panel 3: panels 1-2 within each environment category. Same scores, same
+    # labels; the dataset only supplies which tasks are evaluated together.
+    if has_binary:
+        env = pd.read_csv(DATASET_CSV, usecols=[args.id_col, GROUP_COL]).drop_duplicates(args.id_col)
+        merged = merged.merge(env, on=args.id_col, how='left')
+        evaluate_by_group(merged['_proxy'], merged['_truth'], merged['_ybin'], merged[GROUP_COL],
+                          label=label)
 
 
 if __name__ == '__main__':

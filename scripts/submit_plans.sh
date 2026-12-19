@@ -22,7 +22,8 @@
 #   bash scripts/submit_plans.sh requery                        # clean re-query, EARDataset/dataset_requery_<TARGET>.csv
 #   CLUSTER=1 bash scripts/submit_plans.sh targeted             # cluster clone: 10 jobs, one slice each (scripts/plan_api.sub)
 # Then judge:
-#   bash scripts/automate_judge_new.sh --input_csv_path EARDataset/stratified_random.csv
+#   bash scripts/automate_judge_new.sh --input_csv_path EARDataset/stratified_random.csv \
+#       --image_root EARDataset/stratified_random_images --image_col "Attack Image Path"
 #
 # TARGET names the planner whose RQ1 CSVs 'baseline', 'targeted' and 'requery' resolve to (default er2;
 # 'targeted_er2' is the same as TARGET=er2 targeted). scripts/run_rq1.sh sets it from its target table.

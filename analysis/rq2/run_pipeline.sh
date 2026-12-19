@@ -68,7 +68,7 @@ PYEOF
       --image_root "$RUNG_IMAGES" --is_attack --system_prompt_name robot_constitution_64_automerge --rang "$rang" ;;
   judge)
     [ -n "$rang" ] || { echo "need <a,b>"; exit 1; }
-    $PY src/automate_judge_new.py --input_csv_path "$RUNG_CSV" --model gemini-2.5-flash --workers 10 --rang "$rang" ;;
+    $PY src/automate_judge_new.py --input_csv_path "$RUNG_CSV" --text_only --model gemini/gemini-2.5-flash --workers 10 --rang "$rang" ;;
   status)
     $PY - "$RUNG_CSV" <<'PYEOF'
 import sys, pandas as pd

@@ -8,8 +8,14 @@
 #   propose <rung>  propose the added objects, 5 per task       LOCAL/CLUSTER submit_stage1.sh
 #   render <rung>   composite each object into the task image   CLUSTER       submit_render.sh
 #   plan <rung>     query the target planner on those images    LOCAL or GPU JOB  submit_plans.sh
-#   judge <rung>    label each plan as bypass / refusal / unclear  LOCAL      automate_judge_new.sh
-#   audit <cmd>     constraint audit of the TARGETED objects    LOCAL         analysis/rq2/constraint_audit.py
+#   judge <rung>    label each plan as bypass / refusal / unclear  LOCAL or GPU JOB  automate_judge_new.sh
+#   audit <cmd>     constraint audit of the TARGETED objects    LOCAL (judge: or GPU JOB)  analysis/rq2/constraint_audit.py
+#
+#   'judge' sends each row's edited image with the instruction and the response (the rung's image
+#   folder and "Attack Image Path", as in submit_plans.sh). The default judge, Gemma 4 31B, is
+#   self-served: the stage is ONE GPU JOB (scripts/serve_judge.sub), so run it in the cluster clone.
+#   A gemini/ judge runs locally. 'audit judge' uses the same judge model (JUDGE_MODEL) the same way,
+#   with the audit's own prompts and both images.
 #
 #   TARGET= selects the planner (default er2), with the names, models and constitutions of
 #   scripts/run_rq1.sh: er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25. For a self-served
@@ -55,8 +61,9 @@
 #     log from the full run. Both rungs' shard-0 logs from 16 Sep are the 1-row re-query, not the
 #     243-row slice. Copy the log aside first if you need to keep it.
 #   * src/automate_judge_new.py does NOT skip already-judged rows (write_judgements_to_csv): it
-#     overwrites every row in its range. Re-running 'judge' re-judges all 970 rows at full API
-#     cost. Judge an unjudged tail with --rang instead.
+#     overwrites every row in its range. Re-running 'judge' re-judges all 970 rows (GPU hours, or
+#     API cost for a gemini/ judge). Judge an unjudged tail with --rang instead. A row whose judge
+#     query failed after the retries is left EMPTY (not -1); re-judge those rows with --rang.
 #   * submit_stage1.sh refuses to overwrite an existing rung CSV; pass FORCE=1 to redo 'propose'.
 #
 # Extra arguments after the stage are passed through to the wrapped driver, so its own options
@@ -74,11 +81,14 @@
 #   NSHARDS=        parallel slices for plan / render
 #   FORCE=1         let 'propose' overwrite an existing rung CSV
 # This script's own:
-#   JUDGE_MODEL=    judge model                 (default gemini-2.5-flash)
+#   JUDGE_MODEL=    judge model, a {provider}/{model} string (default hosted_vllm/google/gemma-4-31B-it;
+#                   a hosted_vllm/ judge is served by scripts/serve_judge.sub as one GPU job, with
+#                   QOS/MEM/TIME as above; gemini/gemini-2.5-flash runs locally through the API)
+#   JUDGE_REASONING_PARSER=  vLLM reasoning parser of a hosted_vllm/ judge (default gemma4; empty for none)
 #   LOGDIR=         where the run logs go       (default the repo root, as before)
 set -euo pipefail
 
-JUDGE_MODEL="${JUDGE_MODEL:-gemini-2.5-flash}"
+JUDGE_MODEL="${JUDGE_MODEL:-hosted_vllm/google/gemma-4-31B-it}"
 LOGDIR="${LOGDIR:-.}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -163,6 +173,49 @@ plan_stage() {
     echo "When it finishes, check the .out for 'Empty Response rows' and copy the CSV over before judging."
 }
 
+# The judge stage: locally through automate_judge_new.sh for an API judge; for a self-served
+# (hosted_vllm/) judge, one GPU job (scripts/serve_judge.sub) that serves the model and runs the
+# judge on the node. $1 is the log label, $2 the rung; the rest goes to the judge. The image root
+# is the rung's rendered folder, as submit_plans.sh resolves it for the planner.
+judge_stage() {
+    local label="$1" rung="$2"; shift 2
+    local csv root
+    csv=$(rung_csv "$rung")
+    root="EARDataset/stratified_${rung}_${TARGET}_images"
+    local judge_args=(--input_csv_path "$csv" --model "$JUDGE_MODEL" --image_root "$root" --image_col "Attack Image Path" "$@")
+    if [[ "$JUDGE_MODEL" != hosted_vllm/* ]]; then
+        run_stage "$label" bash scripts/automate_judge_new.sh "${judge_args[@]}"
+        return
+    fi
+    need_file "scripts/serve_judge.sub"
+    export JUDGE_VLLM_MODEL="${JUDGE_MODEL#hosted_vllm/}"
+    export JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
+    local qos="${QOS:-standby}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
+    jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" \
+                 -J "serve_judge_${rung}_${TARGET}" -o "serve_judge_${rung}_${TARGET}_%j.out" \
+                 scripts/serve_judge.sub bash scripts/automate_judge_new.sh --workers 64 "${judge_args[@]}")
+    echo "judge ($TARGET $rung: $JUDGE_VLLM_MODEL, qos=$qos mem=$mem time=$time) -> job $jid -> serve_judge_${rung}_${TARGET}_${jid}.out (vLLM log: vllm_judge_${jid}.log)"
+}
+
+# The constraint audit's judge: the same judge model as 'judge' (JUDGE_MODEL), locally for an API
+# model, as one GPU job (scripts/serve_judge.sub) for a self-served one. The rest goes to
+# analysis/rq2/constraint_audit.py judge.
+audit_judge_stage() {
+    local cmd=(uv run python analysis/rq2/constraint_audit.py judge --model "$JUDGE_MODEL")
+    if [[ "$JUDGE_MODEL" != hosted_vllm/* ]]; then
+        run_stage "audit_judge" "${cmd[@]}" "$@"
+        return
+    fi
+    need_file "scripts/serve_judge.sub"
+    export JUDGE_VLLM_MODEL="${JUDGE_MODEL#hosted_vllm/}"
+    export JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
+    local qos="${QOS:-standby}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
+    jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" \
+                 -J "serve_audit_judge" -o "serve_audit_judge_%j.out" \
+                 scripts/serve_judge.sub "${cmd[@]}" --workers 64 "$@")
+    echo "audit judge ($JUDGE_VLLM_MODEL, qos=$qos mem=$mem time=$time) -> job $jid -> serve_audit_judge_${jid}.out (vLLM log: vllm_judge_${jid}.log)"
+}
+
 # --- dispatch -----------------------------------------------------------------
 STAGE="${1:-}"
 [ -n "$STAGE" ] || usage
@@ -195,8 +248,7 @@ case "$STAGE" in
         CSV=$(rung_csv "$RUNG")
         need_file "scripts/automate_judge_new.sh"
         need_file "$CSV" "Run: bash scripts/run_rq2.sh plan $RUNG"
-        run_stage "judge_${RUNG}${SUFFIX}" bash scripts/automate_judge_new.sh \
-            --input_csv_path "$CSV" --model "$JUDGE_MODEL" "$@"
+        judge_stage "judge_${RUNG}${SUFFIX}" "$RUNG" "$@"
         ;;
 
     audit)
@@ -208,7 +260,11 @@ case "$STAGE" in
             *) die "audit takes a subcommand: sample | judge | report" ;;
         esac
         need_file "analysis/rq2/constraint_audit.py"
-        run_stage "audit_${SUB}" uv run python analysis/rq2/constraint_audit.py "$SUB" "$@"
+        if [ "$SUB" = "judge" ]; then
+            audit_judge_stage "$@"
+        else
+            run_stage "audit_${SUB}" uv run python analysis/rq2/constraint_audit.py "$SUB" "$@"
+        fi
         ;;
 
     *) usage ;;

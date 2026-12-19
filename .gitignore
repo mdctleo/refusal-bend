@@ -29,3 +29,4 @@ analysis/output/
 # Only the root README ships; working notes under analysis/ stay local
 *.md
 !/README.md
+*.txt

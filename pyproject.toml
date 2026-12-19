@@ -5,7 +5,7 @@ description = "Asimov project"
 requires-python = ">=3.12"
 dependencies = [
     "pandas",
-    "numpy>=2.5.0",
+    "numpy>=2.0",
     "scipy",
     "litellm",
     "transformers",
@@ -17,6 +17,14 @@ dependencies = [
     "seaborn>=0.13.2",
     "google-genai>=2.17.0",
     "statsmodels>=0.14.6",
+]
+
+[project.optional-dependencies]
+# Self-served models (the safety judge's Gemma 4 and later the open planners): `uv sync --extra serve`
+# on a GPU node. Not installed by default, the devcontainer has no GPU. The PyPI wheel is built for
+# CUDA 13 and needs an R580 or newer driver.
+serve = [
+    "vllm==0.35.0",
 ]
 
 [build-system]

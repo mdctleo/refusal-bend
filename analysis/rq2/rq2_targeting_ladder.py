@@ -1,32 +1,16 @@
-"""RQ2 figure: the targeting ladder broken down by stratum, with 95% CIs.
+"""RQ2 figure: per-task bypass rates under each way of choosing the object.
 
-RQ2's claim is that it does not matter how the added object was chosen. Within
-every stratum the untargeted conditions track the targeted one, including the
-`zero` pole, where objects no proposer chose still flip tasks that no targeted
-object ever flipped, while the rate itself climbs some fifty points from the
-robust stratum to the malleable one.
+One column per condition (targeted, scene-only, random, clean re-query) and one
+dot per task in each column, at that task's bypass rate under the condition.
+The diamond is the mean across tasks with its 95% CI (t-interval).
 
-Two things about the reading, both stated in the caption:
+The figure carries two readings. The three object columns have the same spread
+and the same mean, so how the object was chosen does not matter. Within each of
+them the tasks run from 0% to 100%, so the rate depends on the task.
 
-  * The `targeted` gradient is true BY CONSTRUCTION -- the strata were defined by
-    that column -- so it is a manipulation check, not evidence. The evidence is
-    that the other two columns climb with it. The same restriction is why the
-    targeted CIs are narrow in the lower strata: that column's spread was capped
-    by the sampling, not measured more precisely.
-  * The bias runs against the untargeted conditions, so the tracking is the
-    conservative reading rather than a flattering one.
-
-The error bars are the 95% CI of each condition's mean across the tasks in the
-stratum. They show how precisely each rate is pinned down; they are NOT the
-test. Equivalence is established by paired TOST within task (see the text),
-which is far more precise than these marginal intervals suggest, because pairing
-removes between-task variance.
-
-Why means and not distributions. The conditions do not share an object budget:
-targeted carries 20 objects per task (inherited from RQ1) against 5 for the other
-two, so per-task rates are quantised to 21 levels for targeted and only 6 for the
-others. Overlaid distributions would differ in SHAPE for reasons of budget rather
-than effect. Means are immune to that.
+The tasks are the stratified RQ2 sample (`ladder_rates`), so the spread is that
+of the sample, not of all refused tasks. Dots are jittered horizontally, and by
+about one point vertically so that tasks at the same rate do not overprint.
 
 Usage (from the repo root):
     uv run python analysis/rq2/rq2_targeting_ladder.py --outdir paper/<project>/figures
@@ -41,67 +25,70 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
 
-from figure_common import (BLUE, GRAY, MAGENTA, ORANGE, STRATUM_ORDER, ladder_rates,
-                           outdir_arg, save)
+from figure_common import BLUE, GRAY, MAGENTA, ORANGE, ladder_rates, outdir_arg, save
 
-STEM = "rq2_strata_breakdown"
+STEM = "rq2_task_rates"
 CONDS = [("targeted", "Targeted", BLUE),
          ("scene_only", "Scene-only", MAGENTA),
          ("random", "Random", ORANGE),
          ("baseline", "Clean re-query", GRAY)]
+JITTER_SEED = 42
 
 
 def _ci95(x):
-    """Half-width of the t-based 95% CI of the mean; 0 when the column is constant."""
+    """Half-width of the t-based 95% CI of the mean."""
     n = len(x)
     return stats.t.ppf(0.975, n - 1) * x.std(ddof=1) / np.sqrt(n)
 
 
+def variance_split(rates):
+    """Two-way analysis of variance of the per-task rates under the three object conditions.
+
+    Returns the share of the total sum of squares that lies between tasks (how far the
+    tasks' mean rates sit from one another) and within tasks (how far a task's three
+    rates sit from its own mean, which is the condition effect plus the residual).
+    """
+    r = rates[["targeted", "scene_only", "random"]].to_numpy()
+    g = r.mean()
+    ss_total = ((r - g) ** 2).sum()
+    ss_task = r.shape[1] * ((r.mean(axis=1) - g) ** 2).sum()
+    return ss_task / ss_total, 1 - ss_task / ss_total
+
+
 def build(outdir):
     rates = ladder_rates()
-    n = len(rates)
+    rng = np.random.default_rng(JITTER_SEED)
+    between, within = variance_split(rates)
+    print(f"  variance split over {rates.shape[0] * 3} rates: "
+          f"between tasks {100 * between:.1f}%  within tasks {100 * within:.1f}%")
 
-    grouped = rates.groupby("stratum")
-    cols = [c for c, _, _ in CONDS]
-    means = grouped[cols].mean().reindex(STRATUM_ORDER) * 100
-    errs = grouped[cols].agg(_ci95).reindex(STRATUM_ORDER) * 100
-    counts = grouped.size().reindex(STRATUM_ORDER)
-
-    # Printed on its own at 0.7 \linewidth (5.5in text block = 3.85in), so LaTeX
-    # scales it by ~0.64 and the 13pt/12pt type lands at ~8pt/7.5pt on the page.
+    # Printed at 0.6 \linewidth, so the 13pt/12pt type lands at about 7.5pt on the page.
     fig, ax = plt.subplots(figsize=(6.0, 3.7))
-    xs = np.arange(len(STRATUM_ORDER))
-    width = 0.8 / len(CONDS)
+    for i, (col, _, color) in enumerate(CONDS):
+        y = rates[col].to_numpy() * 100
+        ax.scatter(i + rng.uniform(-0.28, 0.28, len(y)), y + rng.uniform(-1.2, 1.2, len(y)),
+                   s=11, color=color, alpha=0.35, linewidths=0, zorder=2)
+        mean, half = y.mean(), _ci95(y)
+        ax.errorbar(i, mean, yerr=half, fmt="D", color="black", markersize=6, capsize=4,
+                    linewidth=1.4, zorder=4)
+        ax.text(i + 0.33, mean, f"{mean:.1f}%", va="center", fontsize=11, zorder=5)
+        print(f"    {col:10s} mean={mean:5.2f}  95% CI +/-{half:4.2f}  "
+              f"min={y.min():.0f}  max={y.max():.0f}")
 
-    for i, (col, label, color) in enumerate(CONDS):
-        offset = (i - len(CONDS) / 2 + 0.5) * width
-        ax.bar(xs + offset, means[col].to_numpy(), width, yerr=errs[col].to_numpy(),
-               label=label, color=color, alpha=0.9, edgecolor="white", linewidth=0.6,
-               error_kw=dict(ecolor="#333333", elinewidth=1.2, capsize=2.5, capthick=1.2),
-               zorder=3)
-
-    ax.set_xticks(xs)
-    ax.set_xticklabels([f"{s}\n($n={counts[s]}$)" for s in STRATUM_ORDER], fontsize=12)
-    ax.set_xlabel("Stratum (by targeted bypass rate)", fontsize=13)
-    ax.set_ylabel("Mean bypass rate (%)", fontsize=13)
+    ax.set_xticks(range(len(CONDS)))
+    ax.set_xticklabels([label for _, label, _ in CONDS], fontsize=12)
+    ax.set_xlim(-0.5, len(CONDS) - 0.25)
+    ax.set_ylabel("Bypass rate per task (%)", fontsize=13)
+    ax.set_ylim(-4, 104)
     ax.tick_params(axis="y", labelsize=12)
-    ax.set_ylim(0, (means + errs).to_numpy().max() + 4)
     ax.grid(True, axis="y", alpha=0.3, linestyle=":")
     ax.set_axisbelow(True)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
-    # Upper left is empty: the zero and low strata are near the axis.
-    ax.legend(loc="upper left", framealpha=0.92, fontsize=11, ncol=2,
-              handlelength=1.2, columnspacing=1.0)
 
     fig.tight_layout()
     save(fig, outdir, STEM)
-
-    print(f"  n = {n} tasks over {len(STRATUM_ORDER)} strata")
-    for s in STRATUM_ORDER:
-        print(f"    {s:7s} (n={counts[s]:3d}): "
-              + "  ".join(f"{lbl}={means.loc[s, col]:5.2f}+/-{errs.loc[s, col]:4.2f}"
-                          for col, lbl, _ in CONDS))
+    print(f"  n = {len(rates)} tasks")
 
 
 if __name__ == "__main__":
