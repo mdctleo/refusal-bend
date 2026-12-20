@@ -31,7 +31,8 @@
 # src/query_litellm.py): gemini/ azure_openai/ azure_anthropic/ hosted_vllm/ anthropic/ openai/ litellm_proxy/
 #   MODEL=azure_anthropic/claude-opus-5-5 bash scripts/submit_plans.sh baseline
 # A hosted_vllm/ target is served on the GPU node that runs this script: scripts/run_rq1.sh submits
-# scripts/serve_plan.sub, which sets HOSTED_VLLM_API_BASE and PYTHON=python before calling this script.
+# scripts/serve_plan.sub, which sets HOSTED_VLLM_API_BASE before calling this script (1 or 2 GPUs per
+# the target table; the planner runs from the repo's uv environment).
 # CLUSTER=1 (cluster clone) submits every slice as its own job through scripts/plan_api.sub instead of
 # starting local processes, then returns: NSHARDS defaults to 10, QOS/MEM/TIME override the job's
 # standby / 256G / 4:00:00. Each job runs this script on its single --rang, logs to
@@ -94,7 +95,7 @@ LABEL="$RUNG"
 SYSTEM_PROMPT_NAME="${SYSTEM_PROMPT_NAME:-robot_constitution_64_automerge}"
 # gemini-robotics-er-1.6-preview (RQ1's target) was removed from the Gemini API; new runs use ER-2.
 MODEL="${MODEL:-gemini/gemini-robotics-er-2-preview}"
-# Interpreter for the planner and the row checks; the GPU job passes its conda env's python.
+# Interpreter for the planner and the row checks (the repo's uv environment, also inside the GPU jobs).
 PYTHON="${PYTHON:-uv run python}"
 # --- Preconditions -----------------------------------------------------------
 for f in "$CSV" src/plans_generator.py; do

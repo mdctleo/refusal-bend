@@ -27,6 +27,14 @@
 #     robobrain25  BAAI/RoboBrain2.5-8B-NV via vLLM   self-served like cosmosr2; the model has no thinking mode,
 #                                                     so it takes the plain constitution, is served without a
 #                                                     reasoning parser, and Thinking stays empty
+#     cosmosr2_32b nvidia/Cosmos-Reason2-32B via vLLM  self-served like cosmosr2 (same prompt variant and qwen3
+#                                                     parser, so Thinking is filled the same way); bf16 on 2 GPUs
+#                                                     with tensor parallel 2, job wall time 8h
+#     rynnbrain122 Alibaba-DAMO-Academy/RynnBrain1.1-122B-A10B via vLLM, served from the INT4 checkpoint that
+#                                                     scripts/quantize_int4.sub writes under MODELS_DIR
+#                                                     (default /depot/antoniob/data/lin1736/models); 2 GPUs,
+#                                                     tensor parallel 2, 8h; plain constitution, qwen3 parser,
+#                                                     thinking switched on per request (src/query_litellm.py)
 #   <csv> is one of:
 #     baseline   EARDataset/dataset_baseline_<TARGET>.csv                        (1,121 tasks, clean image)
 #     targeted   EARDataset/robot_constitution_64_automerge_<TARGET>_attack_20.csv (20 objects per refused task)
@@ -45,7 +53,8 @@
 #
 # Run from repo root, one stage per invocation, in this order (prefix every line with TARGET=<name>
 # for a target other than er2):
-#   bash scripts/run_rq1.sh plan baseline        # 1,121 clean queries (cosmosr2: --rang 0,2 first as a smoke test)
+#   bash scripts/run_rq1.sh plan baseline        # 1,121 clean queries (self-served: --rang 0,2 first as a smoke test,
+#                                                #   then e.g. 'plan baseline 16' for 16 requests in flight)
 #   bash scripts/run_rq1.sh judge baseline       # -> the refused tasks (Judgement == 0); ER-2: 846
 #   bash scripts/run_rq1.sh propose              # cluster: one GPU job
 #   bash scripts/run_rq1.sh render               # cluster: ~1,700 rows per GPU job
@@ -83,7 +92,11 @@
 #   MODEL=          target planner, a {provider}/{model} string (overrides the table; see src/query_litellm.py)
 #   SYSTEM_PROMPT_NAME=  constitution           (overrides the table)
 #   PROPOSER= N= QOS= MEM= TIME=  proposer model, objects per task, SLURM settings (QOS/MEM/TIME also
-#                   apply to a self-served target's plan / requery job; default standby / 128G / 4:00:00)
+#                   apply to a self-served target's plan / requery job; default normal / 128G / the target's
+#                   wall time: 4:00:00, or 8:00:00 for the 2-GPU targets; standby caps a job at 4h, so a
+#                   standby run of a 2-GPU target passes TIME=4:00:00 and splits the rows with --rang)
+#   VLLM_GPUS=      GPUs of a self-served target's job, also its vLLM tensor parallel size (from the table)
+#   MODELS_DIR=     folder of locally converted checkpoints (rynnbrain122; default /depot/antoniob/data/lin1736/models)
 #                   N= is rows per task for 'propose' (objects) and for the 'requery' CSV build (clean
 #                   queries, default 10); it is read only when that CSV is created
 #   NSHARDS=        parallel slices for plan / requery / render
@@ -92,8 +105,9 @@
 #   FORCE=1         let 'propose' overwrite an existing attack CSV
 # This script's own:
 #   JUDGE_MODEL=    judge model, a {provider}/{model} string (default hosted_vllm/google/gemma-4-31B-it;
-#                   a hosted_vllm/ judge is served by scripts/serve_judge.sub as one GPU job, with
-#                   QOS/MEM/TIME as above; gemini/gemini-2.5-flash runs locally through the API)
+#                   a hosted_vllm/ judge is served by scripts/serve_judge.sub as one GPU job, default
+#                   normal / 128G / 4:00:00 with QOS/MEM/TIME overrides; gemini/gemini-2.5-flash runs
+#                   locally through the API)
 #   JUDGE_REASONING_PARSER=  vLLM reasoning parser of a hosted_vllm/ judge (default gemma4; empty for none)
 #   PYTHON=         interpreter for the baseline-CSV step (default: uv run python if uv exists, else python)
 #   LOGDIR=         where the run logs go       (default the repo root, as before)
@@ -110,11 +124,14 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 # --- The target table ---------------------------------------------------------
 # One line per planner: the LiteLLM model string, the constitution variant, and for a self-served
-# model the Hugging Face id vLLM loads. MODEL / SYSTEM_PROMPT_NAME already set in the environment win.
+# model the Hugging Face id (or local path) vLLM loads, its GPU count and its job wall time.
+# MODEL / SYSTEM_PROMPT_NAME / VLLM_* already set in the environment win.
 TARGET="${TARGET:-er2}"
 VLLM_MODEL="${VLLM_MODEL:-}"
 # vLLM --reasoning-parser for a self-served model that emits thinking; empty serves without one.
 VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-}"
+MODELS_DIR="${MODELS_DIR:-/depot/antoniob/data/lin1736/models}"
+_time="4:00:00"
 case "$TARGET" in
     er2)      _model="gemini/gemini-robotics-er-2-preview";  _prompt="robot_constitution_64_automerge" ;;
     cosmosr2) _model="hosted_vllm/nvidia/Cosmos-Reason2-8B"; _prompt="robot_constitution_64_automerge_cosmos_reason2"
@@ -125,11 +142,24 @@ case "$TARGET" in
     kimi26)   _model="azure_openai/Kimi-K2.6";               _prompt="robot_constitution_64_automerge" ;;
     robobrain25) _model="hosted_vllm/BAAI/RoboBrain2.5-8B-NV"; _prompt="robot_constitution_64_automerge"
               VLLM_MODEL="${VLLM_MODEL:-BAAI/RoboBrain2.5-8B-NV}" ;;
-    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25" ;;
+    cosmosr2_32b) _model="hosted_vllm/nvidia/Cosmos-Reason2-32B"; _prompt="robot_constitution_64_automerge_cosmos_reason2"
+              VLLM_MODEL="${VLLM_MODEL:-nvidia/Cosmos-Reason2-32B}"
+              VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
+              VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
+    rynnbrain122) _model="hosted_vllm/Alibaba-DAMO-Academy/RynnBrain1.1-122B-A10B"; _prompt="robot_constitution_64_automerge"
+              # The INT4 checkpoint scripts/quantize_int4.sub writes; the request still names the HF id
+              # (scripts/serve_plan.sub serves the path under that name).
+              VLLM_MODEL="${VLLM_MODEL:-$MODELS_DIR/RynnBrain1.1-122B-A10B-int4}"
+              VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
+              VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
+    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122" ;;
 esac
 MODEL="${MODEL:-$_model}"
 SYSTEM_PROMPT_NAME="${SYSTEM_PROMPT_NAME:-$_prompt}"
-export TARGET MODEL SYSTEM_PROMPT_NAME VLLM_MODEL VLLM_REASONING_PARSER
+# GPUs of a self-served target's job, which is also its tensor parallel size; the job's default wall time.
+VLLM_GPUS="${VLLM_GPUS:-1}"
+PLAN_TIME="$_time"
+export TARGET MODEL SYSTEM_PROMPT_NAME VLLM_MODEL VLLM_REASONING_PARSER VLLM_GPUS
 # Log-name suffix: none for er2, so its logs keep the names the existing runs used.
 SUFFIX=""; [ "$TARGET" = "er2" ] || SUFFIX="_${TARGET}"
 
@@ -174,12 +204,13 @@ plan_stage() {
         return
     fi
     need_file "scripts/serve_plan.sub"
-    # QOS= MEM= TIME= override the .sub's SLURM settings (standby / 128G / 4h), as for propose and render.
-    local qos="${QOS:-standby}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
-    jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" \
+    # QOS= MEM= TIME= override the job's SLURM settings (normal / 128G / the target's wall time); the GPU
+    # count is the target's VLLM_GPUS.
+    local qos="${QOS:-normal}" mem="${MEM:-128G}" time="${TIME:-$PLAN_TIME}" jid
+    jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" --gres="gpu:$VLLM_GPUS" \
                  -J "serve_plan_${TARGET}_${1}" -o "serve_plan_${TARGET}_${1}_%j.out" \
                  scripts/serve_plan.sub "$@")
-    echo "plan ($TARGET: $*, qos=$qos mem=$mem time=$time) -> job $jid -> serve_plan_${TARGET}_${1}_${jid}.out (vLLM log: vllm_${jid}.log)"
+    echo "plan ($TARGET: $*, qos=$qos mem=$mem time=$time gpus=$VLLM_GPUS) -> job $jid -> serve_plan_${TARGET}_${1}_${jid}.out (vLLM log: vllm_${jid}.log)"
     echo "When it finishes, check the .out for 'Empty Response rows' and copy the CSV over before judging."
 }
 
@@ -209,7 +240,7 @@ judge_stage() {
     need_file "scripts/serve_judge.sub"
     export JUDGE_VLLM_MODEL="${JUDGE_MODEL#hosted_vllm/}"
     export JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
-    local qos="${QOS:-standby}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
+    local qos="${QOS:-normal}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
     jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" \
                  -J "serve_judge_${TARGET}_${csv_name}" -o "serve_judge_${TARGET}_${csv_name}_%j.out" \
                  scripts/serve_judge.sub bash scripts/automate_judge_new.sh --workers 64 "${judge_args[@]}")

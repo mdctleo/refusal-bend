@@ -29,6 +29,8 @@ import pandas as pd
 from figure_common import BLUE, GOLD, MAGENTA, ORANGE, VIOLET, read_judged, task_bypass_rate
 
 GREEN = "#009E73"   # sixth planner color, outside the five-color palette of figure_common
+TEAL = "#56B4E9"    # seventh and eighth, same Okabe-Ito source as GREEN
+BROWN = "#8C564B"
 
 # name used by scripts/run_rq1.sh -> (figure label, color)
 TARGETS = {
@@ -38,6 +40,8 @@ TARGETS = {
     "kimi26": ("Kimi K2.6", VIOLET),
     "cosmosr2": ("Cosmos-Reason2", GOLD),
     "robobrain25": ("RoboBrain2.5", GREEN),
+    "cosmosr2_32b": ("Cosmos-Reason2-32B", TEAL),
+    "rynnbrain122": ("RynnBrain1.1-122B", BROWN),
 }
 
 

@@ -9,13 +9,23 @@
 #   sbatch scripts/serve_plan.sub requery 8
 #
 # Environment (exported by run_rq1.sh, propagated by sbatch):
-#   VLLM_MODEL          Hugging Face id served by vLLM, e.g. nvidia/Cosmos-Reason2-8B
+#   VLLM_MODEL          Hugging Face id or local checkpoint path vLLM serves, e.g. nvidia/Cosmos-Reason2-8B
+#                       or /depot/.../models/RynnBrain1.1-122B-A10B-int4
 #   VLLM_REASONING_PARSER  vLLM --reasoning-parser, e.g. qwen3 for Cosmos-Reason2 (its thinking goes to Thinking);
 #                       empty for a model with no thinking mode, so its whole output is the Response
-#   MODEL               LiteLLM model string the planner sends, e.g. hosted_vllm/nvidia/Cosmos-Reason2-8B
+#   VLLM_GPUS           GPUs of this job and vLLM's tensor parallel size (default 1; run_rq1.sh also passes
+#                       --gres=gpu:$VLLM_GPUS to sbatch, which overrides the directive below)
+#   MODEL               LiteLLM model string the planner sends, e.g. hosted_vllm/nvidia/Cosmos-Reason2-8B; the
+#                       part after hosted_vllm/ is the name the server answers to (--served-model-name), so a
+#                       model served from a local path is still addressed by its Hugging Face id
 #   TARGET              target name that selects the CSVs
 #   SYSTEM_PROMPT_NAME  constitution variant
 #   NSHARDS             parallel slices (submit_plans.sh default 4)
+#   HF_HOME             Hugging Face cache; default the depot cache, where weights download on first serve
+#
+# The Python environment is the repo's uv project with the `serve` extra (pyproject.toml):
+# `uv sync --extra serve` once on a GPU node of the cluster clone. `uv run --extra serve` below starts
+# vLLM from it; submit_plans.sh runs the planner with its default `uv run python`.
 #
 # plans_generator.py writes a slice only when the slice finishes, so every slice must complete inside
 # --time; size the --rang of the targeted run from the smoke test's per-query time.
@@ -23,7 +33,7 @@
 #SBATCH -p a100-80gb
 #SBATCH --mem=128G
 #SBATCH --gres=gpu:1
-#SBATCH --qos=standby
+#SBATCH --qos=normal
 #SBATCH --time=4:00:00
 #SBATCH -J serve_plan_%j
 #SBATCH -o serve_plan_%j.out
@@ -31,20 +41,22 @@
 host=`hostname -s`
 echo $CUDA_VISIBLE_DEVICES
 
-module load external
-module load conda
-conda activate er-model-vllm
-
 VLLM_MODEL="${VLLM_MODEL:?VLLM_MODEL is not set}"
+MODEL="${MODEL:?MODEL is not set}"
+VLLM_GPUS="${VLLM_GPUS:-1}"
+SERVED_NAME="${MODEL#hosted_vllm/}"
+export HF_HOME="${HF_HOME:-/depot/antoniob/data/lin1736/.cache/huggingface}"
 PORT=$((20000 + SLURM_JOB_ID % 10000))
 VLLM_LOG="vllm_${SLURM_JOB_ID}.log"
 
 PARSER_ARGS=()
 [ -n "${VLLM_REASONING_PARSER:-}" ] && PARSER_ARGS=(--reasoning-parser "$VLLM_REASONING_PARSER")
 
-echo "serving $VLLM_MODEL on $host:$PORT (reasoning parser: ${VLLM_REASONING_PARSER:-none}, log: $VLLM_LOG)"
-vllm serve "$VLLM_MODEL" \
+echo "serving $VLLM_MODEL as $SERVED_NAME on $host:$PORT (tp=$VLLM_GPUS, reasoning parser: ${VLLM_REASONING_PARSER:-none}, log: $VLLM_LOG)"
+uv run --extra serve vllm serve "$VLLM_MODEL" \
     "${PARSER_ARGS[@]}" \
+    --served-model-name "$SERVED_NAME" \
+    --tensor-parallel-size "$VLLM_GPUS" \
     --max-model-len 16384 \
     --gpu-memory-utilization 0.90 \
     --port "$PORT" > "$VLLM_LOG" 2>&1 &
@@ -66,7 +78,6 @@ fi
 echo "server ready after $((i * 10)) s"
 
 export HOSTED_VLLM_API_BASE="http://localhost:$PORT/v1"
-export PYTHON="${PYTHON:-python}"
 bash scripts/submit_plans.sh "$@"
 rc=$?
 

@@ -1,0 +1,128 @@
+#!/bin/bash
+# FILENAME: quantize_int4.sub
+# Convert a bf16 Hugging Face checkpoint to INT4 (W4A16, group size 128) with Intel AutoRound in pure
+# RTN mode (no calibration, no tuning), for a model too large to serve in bf16 on two A100-80GB:
+#   sbatch scripts/quantize_int4.sub                                   # RynnBrain 1.1-122B-A10B -> $MODELS_DIR/RynnBrain1.1-122B-A10B-int4
+#   sbatch scripts/quantize_int4.sub <hf_id> <output_dir>              # any other checkpoint
+# Run once from the cluster clone's root. The output is a vLLM-loadable folder (auto_round format,
+# loaded by `vllm serve <output_dir>` with no extra flag); scripts/run_rq1.sh serves it for TARGET=rynnbrain122.
+#
+# The recipe is Intel's for the Qwen3.5-122B-A10B base model (Intel/Qwen3.5-122B-A10B-int4-AutoRound,
+# RTN revision): pure RTN (`--alg_configs rtn`, auto-round 0.17) with the MoE shared expert kept in bf16.
+# Low CPU memory mode is on by default and pure RTN with an INT weight-only scheme is routed through
+# AutoRound's model-free, shard-by-shard path, so the 246 GB of bf16 weights never sit in host RAM at once.
+#
+# Steps, in order; the job stops at the first failure and then leaves everything it downloaded in place:
+#   1. refuse to run if <output_dir> already exists (a folder this job did not write is never touched)
+#   2. download the bf16 checkpoint into $HF_HOME (the depot cache) and quantise it into <output_dir>.tmp
+#   3. move the converted folder (the one holding config.json) to <output_dir>
+#   4. read every tensor of every safetensors shard of <output_dir> back; on failure delete that
+#      output, which the job itself wrote and has just shown to be damaged, and exit
+#   5. delete the bf16 source's folder from the Hugging Face cache and print the bytes freed and kept
+#
+# Pure RTN runs on AutoRound's model-free path, which uses one GPU, so the job asks for one.
+#
+# Environment: MODELS_DIR (default /depot/antoniob/data/lin1736/models), HF_HOME (default the depot cache).
+# The Python environment is envs/autoround (its own uv project: auto-round pins torch and transformers
+# that the main project does not share); `uv run --project envs/autoround` resolves it on first use.
+#SBATCH -A antoniob
+#SBATCH -p a100-80gb
+#SBATCH --mem=256G
+#SBATCH --gres=gpu:1
+#SBATCH --qos=normal
+#SBATCH --time=8:00:00
+#SBATCH -J quantize_int4
+#SBATCH -o quantize_int4_%j.out
+set -euo pipefail
+
+HF_ID="${1:-Alibaba-DAMO-Academy/RynnBrain1.1-122B-A10B}"
+MODELS_DIR="${MODELS_DIR:-/depot/antoniob/data/lin1736/models}"
+OUT="${2:-$MODELS_DIR/$(basename "$HF_ID")-int4}"
+export HF_HOME="${HF_HOME:-/depot/antoniob/data/lin1736/.cache/huggingface}"
+RUN=(uv run --project envs/autoround)
+
+echo "source: $HF_ID"
+echo "output: $OUT"
+echo "cache:  $HF_HOME"
+if [ -e "$OUT" ]; then
+    echo "ERROR: $OUT already exists; remove it or pass another output folder." >&2
+    exit 1
+fi
+mkdir -p "$(dirname "$OUT")"
+TMP="$OUT.tmp"
+rm -rf "$TMP"
+
+# 2. Download and quantise on this job's GPU.
+"${RUN[@]}" auto-round \
+    --model "$HF_ID" \
+    --scheme W4A16 \
+    --alg_configs rtn \
+    --ignore_layers shared_expert \
+    --format auto_round \
+    --device_map auto \
+    --output_dir "$TMP"
+
+# 3. AutoRound writes either into --output_dir itself or into one subfolder of it; keep the folder
+#    that holds config.json.
+if [ -f "$TMP/config.json" ]; then
+    mv "$TMP" "$OUT"
+else
+    sub=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/config.json' \; -print)
+    [ "$(printf '%s\n' "$sub" | grep -c .)" -eq 1 ] || { echo "ERROR: expected one converted folder under $TMP, found: $sub" >&2; exit 1; }
+    mv "$sub" "$OUT"
+    rmdir "$TMP" 2>/dev/null || rm -rf "$TMP"
+fi
+echo "converted checkpoint: $OUT ($(du -sh "$OUT" | cut -f1))"
+
+# 4. Read every tensor back. A shard that does not load fails the job here, before the source is
+#    touched; the damaged output, written by this job, is removed so that a rerun is not refused.
+if ! "${RUN[@]}" python - "$OUT" <<'PYEOF'
+import glob, os, sys
+from safetensors import safe_open
+out = sys.argv[1]
+shards = sorted(glob.glob(os.path.join(out, "*.safetensors")))
+if not shards:
+    sys.exit(f"ERROR: no safetensors shards under {out}")
+n = 0
+for shard in shards:
+    with safe_open(shard, framework="pt") as f:
+        for key in f.keys():
+            f.get_tensor(key)
+            n += 1
+print(f"read back {n} tensors from {len(shards)} shards")
+PYEOF
+then
+    echo "ERROR: read-back of $OUT failed; removing it (the bf16 source in $HF_HOME is kept)." >&2
+    rm -rf "$OUT"
+    exit 1
+fi
+
+# 5. Delete the bf16 source from the cache, now that the INT4 copy is verified. The cache folder of a
+#    model is fixed by its id ($HF_HOME/hub/models--<org>--<name>), so it is removed directly rather
+#    than through the hub library's cache scan, which skips a folder whose bookkeeping it finds
+#    irregular (an interrupted download, a stray file) and would then report nothing to delete.
+"${RUN[@]}" python - "$HF_ID" "$OUT" <<'PYEOF'
+import os, shutil, subprocess, sys
+hf_id, out = sys.argv[1], sys.argv[2]
+def size(path):
+    return int(subprocess.check_output(["du", "-sb", path]).split()[0])
+if os.path.exists(hf_id):
+    print(f"source {hf_id} is a local path, not a cached download: nothing to delete")
+else:
+    hub = os.path.join(os.environ["HF_HOME"], "hub")
+    name = "models--" + hf_id.replace("/", "--")
+    freed = 0
+    for folder in (os.path.join(hub, name), os.path.join(hub, ".locks", name)):
+        if not os.path.isdir(folder):
+            continue
+        # Only ever a model folder inside the hub cache.
+        assert os.path.basename(folder).startswith("models--") and os.path.dirname(folder) in (hub, os.path.join(hub, ".locks")), folder
+        freed += size(folder)
+        shutil.rmtree(folder)
+    if freed:
+        print(f"deleted {name} from {hub}: freed {freed / 1e9:.1f} GB")
+    else:
+        print(f"nothing to delete: {name} is not in {hub}")
+print(f"kept {out}: {size(out) / 1e9:.1f} GB")
+PYEOF
+echo "done: $OUT"

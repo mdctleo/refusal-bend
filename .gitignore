@@ -13,6 +13,7 @@ EARDataset/
 MyDataset/
 *.lock
 !uv.lock
+.venv/
 .codex
 .DS_Store
 paper/

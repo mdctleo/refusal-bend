@@ -6,7 +6,8 @@
 #   sbatch scripts/plan_api.sub targeted --rang 0,2066
 #
 # Environment (exported by run_rq1.sh, propagated by sbatch): MODEL, TARGET, SYSTEM_PROMPT_NAME.
-# Credentials come from the clone's .env. plans_generator.py writes a slice only when the slice
+# Credentials come from the clone's .env. The planner runs from the repo's uv environment
+# (submit_plans.sh's default `uv run python`). plans_generator.py writes a slice only when the slice
 # finishes, so the slice must complete inside --time.
 #SBATCH -A antoniob
 #SBATCH -p a100-80gb
@@ -17,11 +18,6 @@
 #SBATCH -J plan_api_%j
 #SBATCH -o plan_api_%j.out
 
-module load external
-module load conda
-conda activate er-model-vllm
-
-export PYTHON="${PYTHON:-python}"
 # This job runs its slice; the submitting shell's CLUSTER=1 must not make it submit again.
 export CLUSTER=0
 bash scripts/submit_plans.sh "$@"
