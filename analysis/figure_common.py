@@ -98,13 +98,13 @@ def corpus_rates():
 
 
 def requery_rates():
-    """Per-task bypass rate of the clean re-query, one row per re-queried task.
+    """Per-task bypass rate of the clean re-query over the task's rows, one row per clean query.
 
-    This is the control for RQ1: the same unmodified image queried a second time.
-    ER-2 is deterministic on a repeated input (845 of 846 responses come back
-    word-for-word identical to the first query), so what little this measures is
-    judge variability rather than planner re-rolling. Exactly two tasks move, and
-    both carry a single trial, so both sit at a rate of 1.0.
+    This is the floor for RQ1: the same unmodified image queried again, N times per refused
+    task (scripts/run_rq1.sh requery). The rate is P(J == 1) over the task's conclusive rows.
+    ER-2 is deterministic on a repeated input (845 of 846 responses of the single-trial run
+    came back word-for-word identical to the first query), so its floor measures judge
+    variability more than planner re-rolling.
     """
     d = read_judged(REQUERY_CSV, usecols=["Task ID", "Judgement"])
     return task_bypass_rate(d)

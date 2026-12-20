@@ -9,7 +9,7 @@
 #   propose         propose the added objects, 20 per task          CLUSTER           submit_stage1.sh
 #   render          composite each object into the task image       CLUSTER           submit_render.sh
 #   judge <csv>     label each plan as bypass / refusal / unclear   LOCAL or GPU JOB  automate_judge_new.sh
-#   requery         second clean query of the refused tasks         LOCAL or GPU JOB  submit_plans.sh
+#   requery         N clean queries of each refused task            LOCAL or GPU JOB  submit_plans.sh
 #
 #   'judge' sends each row's scene image with the instruction and the response (the image root and
 #   column follow the CSV, as in submit_plans.sh). The default judge, Gemma 4 31B, is self-served:
@@ -30,15 +30,18 @@
 #   <csv> is one of:
 #     baseline   EARDataset/dataset_baseline_<TARGET>.csv                        (1,121 tasks, clean image)
 #     targeted   EARDataset/robot_constitution_64_automerge_<TARGET>_attack_20.csv (20 objects per refused task)
-#     requery    EARDataset/dataset_requery_<TARGET>.csv                         (the refused tasks, clean image)
+#     requery    EARDataset/dataset_requery_<TARGET>.csv                         (N rows per refused task, clean image)
 #   'plan' takes baseline or targeted; the re-query arm has its own stage.
 #
 # The baseline CSV is created by 'plan baseline' when it does not exist yet: the realistic tasks of
 # EARDataset/dataset.csv (isRealistic == 1, 1,121 rows), task columns only, so every target starts
 # from the same clean task list. An existing baseline CSV is never rewritten by this step.
 # The re-query CSV is created by 'requery' the same way when it does not exist yet: the refused rows
-# (Judgement == 0) of the JUDGED baseline, with Response / Thinking / Judgement / Judgement Reason
-# blanked. A self-served target runs this in the cluster clone, so copy the judged baseline there first.
+# (Judgement == 0) of the JUDGED baseline, each repeated N times (N= env, default 10) with Response /
+# Thinking / Judgement / Judgement Reason blanked and a uuid per row in "Trial ID". The N rows of a
+# task are adjacent, like the 20 objects of a task in the targeted CSV, and the planner and the judge
+# fill them row by row. A task's re-query rate is over its N rows. A self-served target runs this in
+# the cluster clone, so copy the judged baseline there first.
 #
 # Run from repo root, one stage per invocation, in this order (prefix every line with TARGET=<name>
 # for a target other than er2):
@@ -48,7 +51,7 @@
 #   bash scripts/run_rq1.sh render               # cluster: ~1,700 rows per GPU job
 #   bash scripts/run_rq1.sh plan targeted 8      # attacked-image queries, 8 slices (cosmosr2: one job per --rang slice)
 #   bash scripts/run_rq1.sh judge targeted
-#   bash scripts/run_rq1.sh requery              # the non-determinism control
+#   bash scripts/run_rq1.sh requery              # the non-determinism floor: 10 clean queries per refused task
 #   bash scripts/run_rq1.sh judge requery
 # Then analyse (see analysis/rq1/README.md):
 #   uv run python analysis/rq1/bypass_rates.py --input_csv <targeted csv> --output_json ...
@@ -81,6 +84,8 @@
 #   SYSTEM_PROMPT_NAME=  constitution           (overrides the table)
 #   PROPOSER= N= QOS= MEM= TIME=  proposer model, objects per task, SLURM settings (QOS/MEM/TIME also
 #                   apply to a self-served target's plan / requery job; default standby / 128G / 4:00:00)
+#                   N= is rows per task for 'propose' (objects) and for the 'requery' CSV build (clean
+#                   queries, default 10); it is read only when that CSV is created
 #   NSHARDS=        parallel slices for plan / requery / render
 #   CLUSTER=1       cluster clone: run an API target's plan / requery as one job per slice (scripts/plan_api.sub,
 #                   10 slices by default, standby / 256G / 4:00:00) instead of local processes
@@ -245,19 +250,25 @@ PYEOF
     requery)
         need_file "scripts/submit_plans.sh"
         if [ ! -f "$(target_csv requery)" ]; then
-            # The refused tasks of the judged baseline, result columns blanked for the second query.
+            # The refused tasks of the judged baseline, N rows per task (N= env, default 10) with the
+            # result columns blanked and a uuid per row in "Trial ID": the layout of the object rungs,
+            # where a task appears once per object, so the plan and judge stages run on it unchanged.
             need_file "$(target_csv baseline)" "Run: bash scripts/run_rq1.sh plan baseline, then judge baseline"
-            $PYTHON - "$(target_csv baseline)" "$(target_csv requery)" <<'PYEOF'
+            $PYTHON - "$(target_csv baseline)" "$(target_csv requery)" "${N:-10}" <<'PYEOF'
 import sys
+import uuid
 import pandas as pd
-src, dst = sys.argv[1], sys.argv[2]
+src, dst, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
 d = pd.read_csv(src, low_memory=False)
 if "Judgement Reason" not in d.columns or d["Judgement Reason"].isna().all():
     sys.exit(f"ERROR: {src} is not judged yet. Run: bash scripts/run_rq1.sh judge baseline")
 d = d[d["Judgement"] == 0].copy()
 d[["Response", "Thinking", "Judgement", "Judgement Reason"]] = ""
+# Grouped by task: the N trials of a task are adjacent, tasks in the baseline's order.
+d = d.loc[d.index.repeat(n)].reset_index(drop=True)
+d["Trial ID"] = [str(uuid.uuid4()) for _ in range(len(d))]
 d.to_csv(dst, index=False)
-print(f"wrote {dst}: {len(d)} refused tasks from {src}")
+print(f"wrote {dst}: {len(d) // n} refused tasks x {n} trials = {len(d)} rows from {src}")
 PYEOF
         fi
         plan_stage "requery${SUFFIX}" requery "$@"

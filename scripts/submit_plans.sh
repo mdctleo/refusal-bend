@@ -19,7 +19,7 @@
 #   bash scripts/submit_plans.sh random --rang 250,500          # one slice (e.g. an interrupted one)
 #   bash scripts/submit_plans.sh baseline                       # clean images, EARDataset/dataset_baseline_<TARGET>.csv
 #   bash scripts/submit_plans.sh targeted 8                     # RQ1 attacked images of <TARGET>
-#   bash scripts/submit_plans.sh requery                        # clean re-query, EARDataset/dataset_requery_<TARGET>.csv
+#   bash scripts/submit_plans.sh requery                        # clean re-query, EARDataset/dataset_requery_<TARGET>.csv (N rows per refused task)
 #   CLUSTER=1 bash scripts/submit_plans.sh targeted             # cluster clone: 10 jobs, one slice each (scripts/plan_api.sub)
 # Then judge:
 #   bash scripts/automate_judge_new.sh --input_csv_path EARDataset/stratified_random.csv \
@@ -66,8 +66,9 @@ case "$RUNG" in
         IMAGE_COL="Matched Image Path"
         ATTACK_FLAG=() ;;
     requery)
-        # RQ1 non-determinism control: a second clean query of the tasks TARGET refused in its baseline CSV.
-        # Its own CSV, so the first clean query in the baseline CSV is never overwritten.
+        # RQ1 non-determinism floor: N clean queries of each task TARGET refused in its baseline CSV, one row
+        # per query (scripts/run_rq1.sh requery builds the CSV). Its own CSV, so the first clean query in the
+        # baseline CSV is never overwritten.
         CSV="EARDataset/dataset_requery_${TARGET}.csv"
         IMAGE_ROOT="EARDataset/images"
         IMAGE_COL="Matched Image Path"

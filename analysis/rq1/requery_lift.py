@@ -5,8 +5,8 @@ Unit of analysis = task (trials on the same task are correlated). For every task
 first clean query (EARDataset/dataset_baseline_er2.csv, Judgement==0):
   object rate  = P(J==1) over its conclusive object trials (J in {0,1}; J==-1 excluded)
                  from EARDataset/robot_constitution_64_automerge_er2_attack_20.csv
-  requery rate = its second clean query's J (0/1; J==-1 excluded)
-                 from EARDataset/dataset_requery_er2.csv
+  requery rate = P(J==1) over its conclusive clean re-query trials (J in {0,1}; J==-1 excluded)
+                 from EARDataset/dataset_requery_er2.csv, one row per clean query of the task
 Tasks lacking either value are dropped. Same test as ER-1.6's stratified test 1
 (analysis/stratified_noise_analysis.py), run here on every refused task rather than a 200-task sample.
 
