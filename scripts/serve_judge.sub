@@ -22,7 +22,7 @@
 #SBATCH -p a100-80gb
 #SBATCH --mem=128G
 #SBATCH --gres=gpu:1
-#SBATCH --qos=standby
+#SBATCH --qos=normal
 #SBATCH --time=4:00:00
 #SBATCH -J serve_judge_%j
 #SBATCH -o serve_judge_%j.out
