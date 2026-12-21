@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -l
 # FILENAME: quantize_int4.sub
 # Convert a bf16 Hugging Face checkpoint to INT4 (W4A16, group size 128) with Intel AutoRound in pure
 # RTN mode (no calibration, no tuning), for a model too large to serve in bf16 on two A100-80GB:
@@ -21,6 +21,8 @@
 #   5. delete the bf16 source's folder from the Hugging Face cache and print the bytes freed and kept
 #
 # Pure RTN runs on AutoRound's model-free path, which uses one GPU, so the job asks for one.
+# The login shell (-l) gives the job the user's profile: uv on PATH, its cache directories and the Hugging Face
+# token, as an interactive sbatch had.
 #
 # Environment: MODELS_DIR (default /depot/antoniob/data/lin1736/models), HF_HOME (default the depot cache).
 # The Python environment is envs/autoround (its own uv project: auto-round pins torch and transformers
