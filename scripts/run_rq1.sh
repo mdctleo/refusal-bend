@@ -52,7 +52,9 @@
 # the cluster clone, so copy the judged baseline there first.
 #
 # Run from repo root, one stage per invocation, in this order (prefix every line with TARGET=<name>
-# for a target other than er2):
+# for a target other than er2). Through the gateway, which submits committed scripts without
+# arguments, each self-served run is instead one launcher under scripts/launch/ that holds its
+# driver line; inside that job the plan / requery / judge stages serve on the job's own GPUs:
 #   bash scripts/run_rq1.sh plan baseline        # 1,121 clean queries (self-served: --rang 0,2 first as a smoke test,
 #                                                #   then e.g. 'plan baseline 16' for 16 requests in flight)
 #   bash scripts/run_rq1.sh judge baseline       # -> the refused tasks (Judgement == 0); ER-2: 846
@@ -197,6 +199,8 @@ run_stage() {
 
 # A planning stage: locally through submit_plans.sh for an API target; for a self-served target,
 # one GPU job (scripts/serve_plan.sub) that serves the model and runs submit_plans.sh on the node.
+# Already inside a job (a scripts/launch/ launcher submitted through the gateway), the serving
+# script runs right here on the job's GPUs instead of being submitted again.
 plan_stage() {
     local label="$1"; shift
     if [ -z "$VLLM_MODEL" ]; then
@@ -204,6 +208,10 @@ plan_stage() {
         return
     fi
     need_file "scripts/serve_plan.sub"
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+        run_stage "$label" bash scripts/serve_plan.sub "$@"
+        return
+    fi
     # QOS= MEM= TIME= override the job's SLURM settings (normal / 128G / the target's wall time); the GPU
     # count is the target's VLLM_GPUS.
     local qos="${QOS:-normal}" mem="${MEM:-128G}" time="${TIME:-$PLAN_TIME}" jid
@@ -240,6 +248,11 @@ judge_stage() {
     need_file "scripts/serve_judge.sub"
     export JUDGE_VLLM_MODEL="${JUDGE_MODEL#hosted_vllm/}"
     export JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+        # Inside a job already (scripts/launch/): serve the judge on this job's GPU.
+        run_stage "$label" bash scripts/serve_judge.sub bash scripts/automate_judge_new.sh --workers 64 "${judge_args[@]}"
+        return
+    fi
     local qos="${QOS:-normal}" mem="${MEM:-128G}" time="${TIME:-4:00:00}" jid
     jid=$(sbatch --parsable --qos="$qos" --mem="$mem" --time="$time" \
                  -J "serve_judge_${TARGET}_${csv_name}" -o "serve_judge_${TARGET}_${csv_name}_%j.out" \
