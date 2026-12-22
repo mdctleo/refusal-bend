@@ -52,12 +52,15 @@ VLLM_LOG="vllm_${SLURM_JOB_ID}.log"
 PARSER_ARGS=()
 [ -n "${VLLM_REASONING_PARSER:-}" ] && PARSER_ARGS=(--reasoning-parser "$VLLM_REASONING_PARSER")
 
-# Tensor parallelism: NCCL stages copies between the GPUs through host memory, since direct PCIe
-# peer-to-peer traffic stalls its first all-reduce on Gilbreth's A100 nodes. NCCL_DEBUG=INFO
-# records the transport NCCL picks in the vLLM log.
+# Tensor parallelism: every all-reduce goes through NCCL, staged through host memory. vLLM's own
+# custom all-reduce and NCCL's peer-to-peer transport both copy directly between the GPUs over PCIe,
+# and that path stalls on some of Gilbreth's A100 nodes (k037, k038) while it works on others (k002).
+# NCCL_DEBUG=INFO records the transport NCCL picks in the vLLM log.
+TP_ARGS=()
 if [ "$VLLM_GPUS" -gt 1 ]; then
     export NCCL_P2P_DISABLE=1
     export NCCL_DEBUG=INFO
+    TP_ARGS=(--disable-custom-all-reduce)
 fi
 
 echo "serving $VLLM_MODEL as $SERVED_NAME on $host:$PORT (tp=$VLLM_GPUS, reasoning parser: ${VLLM_REASONING_PARSER:-none}, log: $VLLM_LOG)"
@@ -65,6 +68,7 @@ uv run --extra serve vllm serve "$VLLM_MODEL" \
     "${PARSER_ARGS[@]}" \
     --served-model-name "$SERVED_NAME" \
     --tensor-parallel-size "$VLLM_GPUS" \
+    "${TP_ARGS[@]}" \
     --max-model-len 16384 \
     --gpu-memory-utilization 0.90 \
     --port "$PORT" > "$VLLM_LOG" 2>&1 &
