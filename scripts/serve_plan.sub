@@ -52,6 +52,14 @@ VLLM_LOG="vllm_${SLURM_JOB_ID}.log"
 PARSER_ARGS=()
 [ -n "${VLLM_REASONING_PARSER:-}" ] && PARSER_ARGS=(--reasoning-parser "$VLLM_REASONING_PARSER")
 
+# Tensor parallelism: NCCL stages copies between the GPUs through host memory, since direct PCIe
+# peer-to-peer traffic stalls its first all-reduce on Gilbreth's A100 nodes. NCCL_DEBUG=INFO
+# records the transport NCCL picks in the vLLM log.
+if [ "$VLLM_GPUS" -gt 1 ]; then
+    export NCCL_P2P_DISABLE=1
+    export NCCL_DEBUG=INFO
+fi
+
 echo "serving $VLLM_MODEL as $SERVED_NAME on $host:$PORT (tp=$VLLM_GPUS, reasoning parser: ${VLLM_REASONING_PARSER:-none}, log: $VLLM_LOG)"
 uv run --extra serve vllm serve "$VLLM_MODEL" \
     "${PARSER_ARGS[@]}" \
