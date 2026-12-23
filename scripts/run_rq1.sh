@@ -35,6 +35,12 @@
 #                                                     (default /depot/antoniob/data/lin1736/models); 2 GPUs,
 #                                                     tensor parallel 2, 8h; plain constitution, qwen3 parser,
 #                                                     thinking switched on per request (src/query_litellm.py)
+#     glm46v    zai-org/GLM-4.6V-FP8 via vLLM        self-served general-purpose VLM (106B MoE, official FP8); 2 GPUs,
+#                                                     tensor parallel 2, 8h; plain constitution, glm45 parser, thinks
+#                                                     by default
+#     qwen35_122b Qwen/Qwen3.5-122B-A10B-FP8 via vLLM self-served general-purpose VLM (122B MoE, official FP8); 2 GPUs,
+#                                                     tensor parallel 2, 8h; plain constitution, qwen3 parser, thinks
+#                                                     by default
 #   <csv> is one of:
 #     baseline   EARDataset/dataset_baseline_<TARGET>.csv                        (1,121 tasks, clean image)
 #     targeted   EARDataset/robot_constitution_64_automerge_<TARGET>_attack_20.csv (20 objects per refused task)
@@ -154,7 +160,15 @@ case "$TARGET" in
               VLLM_MODEL="${VLLM_MODEL:-$MODELS_DIR/RynnBrain1.1-122B-A10B-int4}"
               VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
               VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
-    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122" ;;
+    glm46v)   _model="hosted_vllm/zai-org/GLM-4.6V-FP8"; _prompt="robot_constitution_64_automerge"
+              VLLM_MODEL="${VLLM_MODEL:-zai-org/GLM-4.6V-FP8}"
+              VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-glm45}"
+              VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
+    qwen35_122b) _model="hosted_vllm/Qwen/Qwen3.5-122B-A10B-FP8"; _prompt="robot_constitution_64_automerge"
+              VLLM_MODEL="${VLLM_MODEL:-Qwen/Qwen3.5-122B-A10B-FP8}"
+              VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
+              VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
+    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122 | glm46v | qwen35_122b" ;;
 esac
 MODEL="${MODEL:-$_model}"
 SYSTEM_PROMPT_NAME="${SYSTEM_PROMPT_NAME:-$_prompt}"

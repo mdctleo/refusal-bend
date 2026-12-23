@@ -31,6 +31,8 @@ from figure_common import BLUE, GOLD, MAGENTA, ORANGE, VIOLET, read_judged, task
 GREEN = "#009E73"   # sixth planner color, outside the five-color palette of figure_common
 TEAL = "#56B4E9"    # seventh and eighth, same Okabe-Ito source as GREEN
 BROWN = "#8C564B"
+VERMILLION = "#D55E00"  # ninth and tenth, Okabe-Ito
+SKY = "#0072B2"
 
 # name used by scripts/run_rq1.sh -> (figure label, color)
 TARGETS = {
@@ -42,6 +44,8 @@ TARGETS = {
     "robobrain25": ("RoboBrain2.5", GREEN),
     "cosmosr2_32b": ("Cosmos-Reason2-32B", TEAL),
     "rynnbrain122": ("RynnBrain1.1-122B", BROWN),
+    "glm46v": ("GLM-4.6V", VERMILLION),
+    "qwen35_122b": ("Qwen3.5-122B", SKY),
 }
 
 

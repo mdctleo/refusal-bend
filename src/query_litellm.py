@@ -198,6 +198,7 @@ def target_params(
     thinking_budget: int = 2048,
     reasoning_effort: str = "medium",
     kimi_max_tokens: int = 8192,
+    vllm_max_tokens: int = 8192,
 ) -> dict:
     """The request parameters `complete` sends for `model`, by the provider `resolve_target` maps it to.
 
@@ -211,7 +212,8 @@ def target_params(
                    Kimi (azure_openai/Kimi-K2.6) takes max_tokens and seed: the model fixes temperature
                    and top_p, thinks on every request with no budget parameter and returns the thinking
                    text; the thinking counts inside max_tokens, so its cap is `kimi_max_tokens`.
-    hosted_vllm    temperature, top_p, top_k, seed, max_tokens; reasoning is configured on the server.
+    hosted_vllm    temperature, top_p, top_k, seed and max_tokens; reasoning is configured on the server
+                   and, as for Kimi, its thinking counts inside max_tokens, so the cap is `vllm_max_tokens`.
                    RynnBrain 1.1 (Qwen3.5 base) ships with thinking off, while the planners in the paper
                    think, so a model whose name contains "rynnbrain" also gets `enable_thinking` in the
                    chat template kwargs; the server's qwen3 parser returns the thoughts as reasoning.
@@ -234,7 +236,7 @@ def target_params(
         extra_body = {"top_k": top_k}
         if "rynnbrain" in litellm_model.lower():
             extra_body["chat_template_kwargs"] = {"enable_thinking": True}
-        return dict(temperature=temperature, top_p=top_p, seed=seed, max_tokens=max_tokens,
+        return dict(temperature=temperature, top_p=top_p, seed=seed, max_tokens=vllm_max_tokens,
                     extra_body=extra_body)
     return dict(temperature=temperature, top_p=top_p, top_k=top_k, seed=seed, max_tokens=max_tokens,
                 thinking={"type": "enabled", "budget_tokens": thinking_budget})
