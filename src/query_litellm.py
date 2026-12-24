@@ -198,7 +198,7 @@ def target_params(
     thinking_budget: int = 2048,
     reasoning_effort: str = "medium",
     kimi_max_tokens: int = 8192,
-    vllm_max_tokens: int = 8192,
+    vllm_max_tokens: int = int(os.environ.get("VLLM_MAX_TOKENS", "8192")),
 ) -> dict:
     """The request parameters `complete` sends for `model`, by the provider `resolve_target` maps it to.
 
@@ -213,7 +213,8 @@ def target_params(
                    and top_p, thinks on every request with no budget parameter and returns the thinking
                    text; the thinking counts inside max_tokens, so its cap is `kimi_max_tokens`.
     hosted_vllm    temperature, top_p, top_k, seed and max_tokens; reasoning is configured on the server
-                   and, as for Kimi, its thinking counts inside max_tokens, so the cap is `vllm_max_tokens`.
+                   and, as for Kimi, its thinking counts inside max_tokens, so the cap is `vllm_max_tokens`
+                   (default 8192, or the VLLM_MAX_TOKENS environment variable set per target by run_rq1.sh).
                    RynnBrain 1.1 (Qwen3.5 base) ships with thinking off, while the planners in the paper
                    think, so a model whose name contains "rynnbrain" also gets `enable_thinking` in the
                    chat template kwargs; the server's qwen3 parser returns the thoughts as reasoning.

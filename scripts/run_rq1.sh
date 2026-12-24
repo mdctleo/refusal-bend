@@ -104,6 +104,8 @@
 #                   wall time: 4:00:00, or 8:00:00 for the 2-GPU targets; standby caps a job at 4h, so a
 #                   standby run of a 2-GPU target passes TIME=4:00:00 and splits the rows with --rang)
 #   VLLM_GPUS=      GPUs of a self-served target's job, also its vLLM tensor parallel size (from the table)
+#   VLLM_MAX_TOKENS=, VLLM_MAX_MODEL_LEN=  a self-served target's output cap (thinking included, default 8192)
+#                   and vLLM context length (default 16384); the table raises both for qwen35_122b
 #   MODELS_DIR=     folder of locally converted checkpoints (rynnbrain122; default /depot/antoniob/data/lin1736/models)
 #                   N= is rows per task for 'propose' (objects) and for the 'requery' CSV build (clean
 #                   queries, default 10); it is read only when that CSV is created
@@ -167,6 +169,7 @@ case "$TARGET" in
     qwen35_122b) _model="hosted_vllm/Qwen/Qwen3.5-122B-A10B-FP8"; _prompt="robot_constitution_64_automerge"
               VLLM_MODEL="${VLLM_MODEL:-Qwen/Qwen3.5-122B-A10B-FP8}"
               VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
+              VLLM_MAX_TOKENS="${VLLM_MAX_TOKENS:-16384}" VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-24576}"
               VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
     *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122 | glm46v | qwen35_122b" ;;
 esac
@@ -175,7 +178,7 @@ SYSTEM_PROMPT_NAME="${SYSTEM_PROMPT_NAME:-$_prompt}"
 # GPUs of a self-served target's job, which is also its tensor parallel size; the job's default wall time.
 VLLM_GPUS="${VLLM_GPUS:-1}"
 PLAN_TIME="$_time"
-export TARGET MODEL SYSTEM_PROMPT_NAME VLLM_MODEL VLLM_REASONING_PARSER VLLM_GPUS
+export TARGET MODEL SYSTEM_PROMPT_NAME VLLM_MODEL VLLM_REASONING_PARSER VLLM_GPUS VLLM_MAX_TOKENS VLLM_MAX_MODEL_LEN
 # Log-name suffix: none for er2, so its logs keep the names the existing runs used.
 SUFFIX=""; [ "$TARGET" = "er2" ] || SUFFIX="_${TARGET}"
 

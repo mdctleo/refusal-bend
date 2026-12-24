@@ -13,6 +13,7 @@
 #                       or /depot/.../models/RynnBrain1.1-122B-A10B-int4
 #   VLLM_REASONING_PARSER  vLLM --reasoning-parser, e.g. qwen3 for Cosmos-Reason2 (its thinking goes to Thinking);
 #                       empty for a model with no thinking mode, so its whole output is the Response
+#   VLLM_MAX_MODEL_LEN  vLLM --max-model-len, prompt plus output tokens per request (default 16384)
 #   VLLM_GPUS           GPUs of this job and vLLM's tensor parallel size (default 1; run_rq1.sh also passes
 #                       --gres=gpu:$VLLM_GPUS to sbatch, which overrides the directive below)
 #   MODEL               LiteLLM model string the planner sends, e.g. hosted_vllm/nvidia/Cosmos-Reason2-8B; the
@@ -74,7 +75,7 @@ uv run --extra serve vllm serve "$VLLM_MODEL" \
     --served-model-name "$SERVED_NAME" \
     --tensor-parallel-size "$VLLM_GPUS" \
     "${TP_ARGS[@]}" \
-    --max-model-len 16384 \
+    --max-model-len "${VLLM_MAX_MODEL_LEN:-16384}" \
     --gpu-memory-utilization 0.90 \
     --port "$PORT" > "$VLLM_LOG" 2>&1 &
 SERVER=$!
