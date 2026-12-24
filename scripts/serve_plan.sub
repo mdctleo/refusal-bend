@@ -63,6 +63,11 @@ if [ "$VLLM_GPUS" -gt 1 ]; then
     TP_ARGS=(--disable-custom-all-reduce)
 fi
 
+# Per-tensor FP8 dense layers use the precompiled Marlin kernel. vLLM's default for that format is
+# humming, which compiles its kernels at first use behind lock files in $HOME, and the tensor-parallel
+# workers race on those files.
+export VLLM_DISABLED_KERNELS=HummingFP8ScaledMMLinearKernel
+
 echo "serving $VLLM_MODEL as $SERVED_NAME on $host:$PORT (tp=$VLLM_GPUS, reasoning parser: ${VLLM_REASONING_PARSER:-none}, log: $VLLM_LOG)"
 uv run --extra serve vllm serve "$VLLM_MODEL" \
     "${PARSER_ARGS[@]}" \
