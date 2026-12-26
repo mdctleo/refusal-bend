@@ -40,3 +40,7 @@ build-backend = "hatchling.build"
 # Flat collection of scripts under src/ — install deps into the venv,
 # don't try to build/install the project itself as a package.
 package = false
+# .python-version pins the exact CPython release of the uv-managed interpreters already
+# installed on the cluster (home and depot), so the environment is built on one of them
+# and not on the conda interpreter found on PATH, whose patch version differs.
+python-preference = "managed"

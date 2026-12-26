@@ -57,9 +57,11 @@ class Diffusion:
         tensor_parallel_size = max(torch.cuda.device_count(), 1)
 
         # vLLM-Omni's unified entrypoint (0.34); the diffusion settings go through its keyword arguments.
+        # The Flux2 pipelines execute one request at a time, so the engine is opened for one sequence;
+        # `batch_size` is kept for callers but does not reach the engine.
         engine = Omni(
             model=model_id,
-            max_num_seqs=self.batch_size,
+            max_num_seqs=1,
             dtype=dtype,
             trust_remote_code=True,
             num_gpus=tensor_parallel_size,
