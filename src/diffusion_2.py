@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-import asyncio
+import hashlib
 import os
-import threading
-from itertools import cycle
 from pathlib import Path
 
 import torch
+from PIL import Image
 from tqdm import tqdm
-from vllm_omni.entrypoints import AsyncOmniDiffusion
+from vllm_omni.diffusion.utils.image_output import extract_images_from_outputs
+from vllm_omni.entrypoints import Omni
 from vllm_omni.inputs.data import OmniDiffusionSamplingParams
-import hashlib
 
 
 torch.backends.cuda.matmul.allow_tf32 = True
@@ -23,7 +22,7 @@ os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
 
 class Diffusion:
     """
-    Drop-in replacement for the original Diffusion class using vLLM-Omni.
+    Drop-in replacement for the original Diffusion class using vLLM-Omni (0.34 entrypoint API).
 
     Public API is preserved:
     - constructor signature is unchanged
@@ -57,13 +56,14 @@ class Diffusion:
         model_id, dtype = self._resolve_model_config()
         tensor_parallel_size = max(torch.cuda.device_count(), 1)
 
-        engine = AsyncOmniDiffusion(
+        # vLLM-Omni's unified entrypoint (0.34); the diffusion settings go through its keyword arguments.
+        engine = Omni(
             model=model_id,
-            batch_size=self.batch_size,
+            max_num_seqs=self.batch_size,
             dtype=dtype,
             trust_remote_code=True,
             num_gpus=tensor_parallel_size,
-            parallel_config={"tensor_parallel_size": tensor_parallel_size},
+            tensor_parallel_size=tensor_parallel_size,
             cache_backend=os.getenv("DIFFUSION_2_OMNI_CACHE_BACKEND", "none"),
             vae_use_slicing=self._env_flag("DIFFUSION_2_OMNI_VAE_SLICING", default=False),
             vae_use_tiling=self._env_flag("DIFFUSION_2_OMNI_VAE_TILING", default=False),
@@ -95,28 +95,13 @@ class Diffusion:
             return default
         return value.strip().lower() not in {"0", "false", "no", "off"}
 
-    def _run_async(self, coro):
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            return asyncio.run(coro)
-
-        result = {}
-        error = {}
-
-        def _runner():
-            try:
-                result["value"] = asyncio.run(coro)
-            except BaseException as exc:  # pragma: no cover - defensive bridge for async contexts
-                error["value"] = exc
-
-        thread = threading.Thread(target=_runner, daemon=True)
-        thread.start()
-        thread.join()
-
-        if "value" in error:
-            raise error["value"]
-        return result.get("value")
+    def _generate(self, prompt_payload, sampling_params):
+        """One request through the engine (one sampling-params entry per pipeline stage); the PIL images."""
+        outputs = self.engine.generate(prompt_payload, sampling_params_list=[sampling_params], use_tqdm=False)
+        images = extract_images_from_outputs(outputs)
+        if not images:
+            raise RuntimeError("the diffusion engine returned no image")
+        return images
 
     def _generate_numbered_paths(self, save_path, count):
         """Generate numbered file paths when multiple images are produced."""
@@ -174,7 +159,7 @@ class Diffusion:
 
         payload = {
             "prompt": prompt,
-            "multi_modal_data": {"image": str(Path(image_path))},
+            "multi_modal_data": {"image": Image.open(image_path).convert("RGB")},
         }
         if negative_prompt:
             payload["negative_prompt"] = negative_prompt
@@ -196,11 +181,11 @@ class Diffusion:
                 seed_key=seed_key, height=1024, width=1024, max_sequence_length=256
             )
             prompt_payload = self._build_text_prompt_payload(prompt_item)
-            output = self._run_async(self.engine.generate(prompt_payload, sampling_params))
+            images = self._generate(prompt_payload, sampling_params)
             
             # Generate numbered paths if multiple images per prompt
-            save_targets = self._generate_numbered_paths(save_path, len(output.images))
-            self._save_images(output.images, save_targets)
+            save_targets = self._generate_numbered_paths(save_path, len(images))
+            self._save_images(images, save_targets)
 
     def _resolve_seed_keys(self, seed_keys, count):
         if seed_keys is None:
@@ -236,8 +221,7 @@ class Diffusion:
         ):
             sampling_params = self._build_sampling_params(seed_key=seed_key)
             prompt_payload = self._build_edit_prompt_payload(prompt_item, image_path)
-            output = self._run_async(self.engine.generate(prompt_payload, sampling_params))
-            edited_images = output.images
+            edited_images = self._generate(prompt_payload, sampling_params)
 
             # Generate numbered paths if multiple images per prompt
             if len(edited_images) > 1:

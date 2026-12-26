@@ -13,6 +13,11 @@
 #                  (the RQ2 rungs on a planner's stratified tasks, e.g. random_er2, scene_only_gpt54)
 #   null_edit_<planner>  EARDataset/stratified_null_edit_<planner>.csv -> EARDataset/stratified_null_edit_<planner>_images
 #                  (empty object set: the clean image through the same editor with nothing added, 20 per task)
+#   null_edit     EARDataset/dataset_null_edit_<TARGET>.csv -> EARDataset/dataset_null_edit_<TARGET>_images
+#                  (the ladder's null-edit rung on every task TARGET refused clean, 10 per task; TARGET= names the
+#                  planner as for 'targeted'; scripts/submit_stage1.sh null_edit writes the CSV)
+# Inside a Slurm job (SLURM_JOB_ID set, i.e. a scripts/launch/ launcher submitted through the gateway) nothing is
+# submitted: the rows are rendered right here on the job's GPU, the whole CSV or the explicit --rang.
 # Re-rendering a slice overwrites its images and paths. attack_original.py does not skip existing images.
 #
 # Run from repo root, AFTER scripts/submit_stage1.sh has written the target CSV:
@@ -34,6 +39,10 @@ case "$TARGET" in
         # is ~1.8 h, well inside the 4 h standby limit; the default shard count is set from the row count below
         # (10 for ER-2's 16,788 rows).
         DEFAULT_NSHARDS="" ;;
+    null_edit)
+        CSV="EARDataset/dataset_null_edit_${PLANNER}.csv"
+        OUT_ROOT="EARDataset/dataset_null_edit_${PLANNER}_images"
+        DEFAULT_NSHARDS="" ;;
     random|scene_only)
         CSV="EARDataset/stratified_${TARGET}.csv"
         OUT_ROOT="EARDataset/stratified_${TARGET}_images"
@@ -49,6 +58,7 @@ esac
 shift
 LABEL="$TARGET"
 [ "$TARGET" = "targeted" ] && LABEL="targeted_${PLANNER}"
+[ "$TARGET" = "null_edit" ] && LABEL="null_edit_${PLANNER}"
 
 NSHARDS="${NSHARDS:-}"
 RANG=""
@@ -62,7 +72,10 @@ done
 QOS="${QOS:-standby}"
 MEM="${MEM:-256G}"
 TIME="${TIME:-4:00:00}"
-PYTHON="${PYTHON:-python}"
+# Interpreter for the row count below: the uv environment where there is one, else python.
+if [ -z "${PYTHON:-}" ]; then
+    if command -v uv > /dev/null 2>&1; then PYTHON="uv run python"; else PYTHON="python"; fi
+fi
 IMAGE_ROOT="EARDataset/images"
 NUM_SAMPLES=1   # one image per object: attack_original.py writes Attack Image Path only at num_samples 1
 
@@ -100,6 +113,16 @@ else
         ranges+=("${start},${end}")
     done
 fi
+# Inside a job already: render here, on this job's GPU, instead of submitting shards.
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    [ -n "$RANG" ] || ranges=("0,${total}")
+    echo "Rows: $total | target: $LABEL | out: $OUT_ROOT | rendering in job $SLURM_JOB_ID: ${ranges[*]}"
+    for r in "${ranges[@]}"; do
+        bash scripts/attack_original.sub "$CSV" "$IMAGE_ROOT" "$OUT_ROOT" "$NUM_SAMPLES" "$r"
+    done
+    exit 0
+fi
+
 echo "Rows: $total | target: $LABEL | out: $OUT_ROOT | jobs: ${#ranges[@]} | qos=$QOS mem=$MEM time=$TIME"
 
 for i in "${!ranges[@]}"; do

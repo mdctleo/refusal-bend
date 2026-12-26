@@ -53,10 +53,9 @@
 #       --outdir paper/6a720826083125a2116c9376/figures --only rq2_targeting_ladder
 #
 # FOUR THINGS THAT LOOK LIKE FAILURES AND ARE NOT:
-#   * submit_plans.sh exits 1 whenever ANY row came back with an empty Response, and prints which
-#     rows. On the ER-2 run that was 2 rows for random (121, 123) and 1 for scene_only (124); each
-#     was re-queried by hand with --rang before judging. A non-zero exit here means "read the row
-#     list and decide", not "the stage failed".
+#   * submit_plans.sh prints the rows that came back with an empty Response and exits 0 for them
+#     (they are judged -1). On the ER-2 run that was 2 rows for random (121, 123) and 1 for
+#     scene_only (124); each was re-queried by hand with --rang before judging.
 #   * A --rang re-run is ONE slice, so its log is plans_<rung>_er2_0.log -- it OVERWRITES shard 0's
 #     log from the full run. Both rungs' shard-0 logs from 16 Sep are the 1-row re-query, not the
 #     243-row slice. Copy the log aside first if you need to keep it.

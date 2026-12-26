@@ -51,9 +51,13 @@ case "$RUNG" in
         # RQ2 rungs on a planner's stratified tasks (submit_stage1.sh / submit_render.sh <rung>_<planner>).
         # The suffix names the CSV only; MODEL and SYSTEM_PROMPT_NAME select the planner that is queried
         # (scripts/run_rq2.sh sets both from TARGET).
-        # These CSVs still carry the clean re-query's Response/Thinking until this step overwrites them.
         CSV="EARDataset/stratified_${RUNG}.csv"
         IMAGE_ROOT="EARDataset/stratified_${RUNG}_images" ;;
+    null_edit)
+        # The ladder's null-edit rung on every task TARGET refused clean, 10 renders per task: the clean image
+        # through the editor with nothing added (scripts/submit_stage1.sh null_edit, scripts/submit_render.sh null_edit).
+        CSV="EARDataset/dataset_null_edit_${TARGET}.csv"
+        IMAGE_ROOT="EARDataset/dataset_null_edit_${TARGET}_images" ;;
     targeted_er2|targeted)
         # RQ1 targeted proposer on the tasks TARGET refuses clean, 20 objects each (scripts/submit_stage1.sh targeted).
         # Images and "Attack Image Path" come from scripts/submit_render.sh targeted (src/attack_original.py).
@@ -214,9 +218,10 @@ for j in "${!pids[@]}"; do
     fi
 done
 
-# Rows whose API calls all failed come back as an empty Response rather than an error: don't judge yet.
-# A single explicit slice checks its own rows only.
-if ! $PYTHON - "$CSV" "$RANG" <<'PYEOF'
+# Rows whose calls all failed come back as an empty Response rather than an error. They are reported here
+# and judged -1 (excluded from every rate); they do not fail the stage, so a job chained behind it starts.
+# A single explicit slice reports its own rows only.
+$PYTHON - "$CSV" "$RANG" <<'PYEOF'
 import sys
 import pandas as pd
 df = pd.read_csv(sys.argv[1], low_memory=False)
@@ -227,11 +232,7 @@ if rang:
 empty = df["Response"].fillna("").astype(str).str.strip().eq("")
 print(f"Empty Response rows: {int(empty.sum())}/{len(df)}" + (f" in [{rang})" if rang else ""))
 if empty.any():
-    print(f"  rows: {empty[empty].index.tolist()[:20]} -- rerun the slices containing them with --rang before judging")
-sys.exit(1 if empty.any() else 0)
+    print(f"  rows: {empty[empty].index.tolist()[:20]} -- judged -1 unless re-queried with --rang")
 PYEOF
-then
-    failed=1
-fi
 
 exit $failed

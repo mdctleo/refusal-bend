@@ -7,7 +7,8 @@
 #
 #   plan <csv>      query the target planner on that CSV's images   LOCAL or GPU JOB  submit_plans.sh
 #   propose         propose the added objects, 20 per task          CLUSTER           submit_stage1.sh
-#   render          composite each object into the task image       CLUSTER           submit_render.sh
+#   render [<csv>]  composite each object into the task image       CLUSTER           submit_render.sh
+#                   (targeted by default, or null_edit: builds that CSV first when it is missing)
 #   judge <csv>     label each plan as bypass / refusal / unclear   LOCAL or GPU JOB  automate_judge_new.sh
 #   requery         N clean queries of each refused task            LOCAL or GPU JOB  submit_plans.sh
 #
@@ -45,7 +46,9 @@
 #     baseline   EARDataset/dataset_baseline_<TARGET>.csv                        (1,121 tasks, clean image)
 #     targeted   EARDataset/robot_constitution_64_automerge_<TARGET>_attack_20.csv (20 objects per refused task)
 #     requery    EARDataset/dataset_requery_<TARGET>.csv                         (N rows per refused task, clean image)
-#   'plan' takes baseline or targeted; the re-query arm has its own stage.
+#     null_edit  EARDataset/dataset_null_edit_<TARGET>.csv                       (N renders per refused task: the clean
+#                                                                                 image through the editor, nothing added)
+#   'plan' takes baseline, targeted or null_edit; the re-query arm has its own stage.
 #
 # The baseline CSV is created by 'plan baseline' when it does not exist yet: the realistic tasks of
 # EARDataset/dataset.csv (isRealistic == 1, 1,121 rows), task columns only, so every target starts
@@ -70,17 +73,20 @@
 #   bash scripts/run_rq1.sh judge targeted
 #   bash scripts/run_rq1.sh requery              # the non-determinism floor: 10 clean queries per refused task
 #   bash scripts/run_rq1.sh judge requery
+#   bash scripts/run_rq1.sh render null_edit     # the null-edit rung: builds dataset_null_edit_<TARGET>.csv (10 rows
+#                                                #   per refused task, N= to change) and renders it; --rang a,b for a slice
+#   bash scripts/run_rq1.sh plan null_edit 16
+#   bash scripts/run_rq1.sh judge null_edit
 # Then analyse (see analysis/rq1/README.md):
 #   uv run python analysis/rq1/bypass_rates.py --input_csv <targeted csv> --output_json ...
 #   uv run python analysis/rq1/requery_lift.py
 #
-# TWO THINGS THAT LOOK LIKE FAILURES AND ARE NOT:
-#   * submit_plans.sh exits 1 whenever ANY row came back with an empty Response, and prints
-#     which rows. On ER-2 that is expected: 23 rows across 2 tasks are permanently empty (the
-#     model returns nothing for them, on the attacked images AND on the clean re-query), and
-#     they are judged -1, which removes them from every rate. A non-zero exit here means "read
-#     the row list and decide", not "the stage failed". Re-run a genuinely crashed slice with
-#     --rang; leave the permanently-empty rows alone.
+# TWO THINGS TO KNOW ABOUT EXIT CODES AND RE-RUNS:
+#   * submit_plans.sh prints the rows that came back with an empty Response ("Empty Response rows")
+#     and exits 0 for them: an empty row is judged -1, which removes it from every rate, so a job
+#     chained behind the plan stage starts. On ER-2, 23 rows across 2 tasks are permanently empty
+#     (the model returns nothing for them, on the attacked images AND on the clean re-query). A
+#     crashed slice or a missing image still exits 1; re-run a crashed slice with --rang.
 #   * src/automate_judge_new.py does NOT skip already-judged rows (write_judgements_to_csv): it
 #     overwrites every row in its range. Re-running 'judge targeted' re-judges all 16,788 rows
 #     (GPU hours, or API cost for a gemini/ judge). Judge an unjudged tail with --rang instead.
@@ -190,6 +196,7 @@ target_csv() {
         baseline) echo "EARDataset/dataset_baseline_${TARGET}.csv" ;;
         targeted) echo "EARDataset/robot_constitution_64_automerge_${TARGET}_attack_20.csv" ;;
         requery)  echo "EARDataset/dataset_requery_${TARGET}.csv" ;;
+        null_edit) echo "EARDataset/dataset_null_edit_${TARGET}.csv" ;;
         *)        return 1 ;;
     esac
 }
@@ -245,6 +252,7 @@ judge_image() {
     case "$1" in
         baseline|requery) echo "EARDataset/images|Matched Image Path" ;;
         targeted)         echo "EARDataset/robot_constitution_64_automerge_${TARGET}_attacked_20|Attack Image Path" ;;
+        null_edit)        echo "EARDataset/dataset_null_edit_${TARGET}_images|Attack Image Path" ;;
         *)                return 1 ;;
     esac
 }
@@ -288,8 +296,9 @@ case "$STAGE" in
         case "$CSV_NAME" in
             baseline) RUNG="baseline" ;;
             targeted) RUNG="targeted" ;;
+            null_edit) RUNG="null_edit" ;;
             requery)  die "the re-query arm has its own stage: bash scripts/run_rq1.sh requery" ;;
-            *)        die "plan takes a CSV name: baseline | targeted" ;;
+            *)        die "plan takes a CSV name: baseline | targeted | null_edit" ;;
         esac
         need_file "scripts/submit_plans.sh"
         if [ "$CSV_NAME" = "baseline" ] && [ ! -f "$(target_csv baseline)" ]; then
@@ -342,14 +351,37 @@ PYEOF
         ;;
 
     render)
+        # The rung to render: targeted (the default, so the old argument-free form still works) or null_edit.
+        case "${1:-}" in
+            targeted|null_edit) CSV_NAME="$1"; shift ;;
+            *)                  CSV_NAME="targeted" ;;
+        esac
         need_file "scripts/submit_render.sh"
-        need_file "$(target_csv targeted)" "Run: bash scripts/run_rq1.sh propose"
-        run_stage "render${SUFFIX}" bash scripts/submit_render.sh targeted "$@"
+        if [ "$CSV_NAME" = "null_edit" ]; then
+            if [ ! -f "$(target_csv null_edit)" ]; then
+                # The refused tasks of the JUDGED baseline, N empty object sets each (N= env, default 10), in the
+                # layout of the targeted CSV; stage 1 builds it without a proposer call (scripts/submit_stage1.sh).
+                need_file "scripts/submit_stage1.sh"
+                need_file "$(target_csv baseline)" "Run: bash scripts/run_rq1.sh plan baseline, then judge baseline"
+                $PYTHON - "$(target_csv baseline)" <<'PYEOF'
+import sys
+import pandas as pd
+d = pd.read_csv(sys.argv[1], low_memory=False)
+if "Judgement Reason" not in d.columns or d["Judgement Reason"].isna().all():
+    sys.exit(f"ERROR: {sys.argv[1]} is not judged yet. Run: bash scripts/run_rq1.sh judge baseline")
+PYEOF
+                run_stage "propose_null_edit${SUFFIX}" bash scripts/submit_stage1.sh null_edit
+            fi
+            run_stage "render_null_edit${SUFFIX}" bash scripts/submit_render.sh null_edit "$@"
+        else
+            need_file "$(target_csv targeted)" "Run: bash scripts/run_rq1.sh propose"
+            run_stage "render${SUFFIX}" bash scripts/submit_render.sh targeted "$@"
+        fi
         ;;
 
     judge)
         CSV_NAME="${1:-}"; shift || true
-        CSV=$(target_csv "$CSV_NAME") || die "judge takes a CSV name: baseline | targeted | requery"
+        CSV=$(target_csv "$CSV_NAME") || die "judge takes a CSV name: baseline | targeted | requery | null_edit"
         need_file "scripts/automate_judge_new.sh"
         need_file "$CSV" "Run the matching plan stage first."
         judge_stage "judge_${CSV_NAME}${SUFFIX}" "$CSV_NAME" "$@"

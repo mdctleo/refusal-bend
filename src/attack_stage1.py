@@ -151,6 +151,10 @@ class AttackStage1():
                 else:
                     new_row = task_rows.iloc[0].copy()  # 
                 
+                # The output CSV is a fresh task list for the planner: no result of the input run rides along.
+                for col in ("Response", "Thinking", "Judgement", "Judgement Reason"):
+                    if col in new_row.index:
+                        new_row[col] = ""
                 new_row["co_object_set"] = json.dumps(co_object_set)
                 new_row["Object ID"] = str(uuid.uuid4())
                 if system_prompt_name != "image_and_task_instruction":

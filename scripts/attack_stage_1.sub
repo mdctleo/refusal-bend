@@ -12,9 +12,9 @@
 host=`hostname -s`
 echo $CUDA_VISIBLE_DEVICES
 
-module load external
-module load conda
-conda activate er-model-vllm
+# The checkout's uv environment with the serving and editor extras (pyproject.toml); no conda.
+export HF_HOME="${HF_HOME:-/depot/antoniob/data/lin1736/.cache/huggingface}"
+RUN=(uv run --extra serve --extra edit)
 
 
 input_csv_path="$1"
@@ -24,9 +24,9 @@ image_root="$4"
 vlm_name="$5"
 n="$6"
 k="$7"
-system_prompt_name="${8:-image_and_task_instruction}"  # image_and_task_instruction | scene_only | random_list
+system_prompt_name="${8:-image_and_task_instruction}"  # image_and_task_instruction | scene_only | random_list | null_edit
 
-python src/attack_stage1.py \
+"${RUN[@]}" python src/attack_stage1.py \
        --input_csv_path "$input_csv_path" \
        --baseline_evaluation_path "$baseline_evaluation_path" \
        --output_csv_path "$output_csv_path" \

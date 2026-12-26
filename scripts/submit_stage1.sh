@@ -14,6 +14,10 @@
 #   null_edit_<planner>
 #                 RQ2 null-edit control on the same stratified tasks: no VLM, 20 empty object sets per task, so the
 #                 editor re-renders the clean image with nothing added -- FINE TO RUN ON THE LOGIN NODE
+#   null_edit     the null-edit rung of the ladder on EVERY task the planner TARGET refuses on the clean image
+#                 (EARDataset/dataset_baseline_<TARGET>.csv, Judgement==0, so the judged baseline is both the task
+#                 list and the filter): no VLM, N empty object sets per task (default 10)
+#                 -> EARDataset/dataset_null_edit_<TARGET>.csv -- FINE TO RUN ON THE LOGIN NODE
 #   (attack_stage1.py has no --rang, so this stage is not sharded)
 #
 # Run from repo root:
@@ -56,6 +60,13 @@ case "$TARGET" in
         if [ "${TARGET%_*}" = "random" ]; then PROMPT="random_list"; else PROMPT="scene_only"; fi
         DEFAULT_N=5
         DEFAULT_QOS="standby"; DEFAULT_TIME="4:00:00" ;;
+    null_edit)
+        INPUT_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"      # the judged baseline: task list and filter in one
+        EVAL_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"
+        OUT_CSV="EARDataset/dataset_null_edit_${PLANNER}.csv"
+        PROMPT="null_edit"
+        DEFAULT_N=10                                                 # rows per task, the ladder's trial count
+        DEFAULT_QOS="standby"; DEFAULT_TIME="4:00:00" ;;
     null_edit_*)
         PLANNER="${TARGET##*_}"                                      # the rung's suffix names the planner
         INPUT_CSV="EARDataset/stratified_baseline_${PLANNER}.csv"   # the sampled tasks, as for the planner's other rungs
@@ -68,11 +79,15 @@ case "$TARGET" in
         awk 'NR == 1 { next } /^set -euo pipefail/ { exit } { print }' "$0"; exit 1 ;;
 esac
 [ "$TARGET" = "targeted" ] && TARGET="targeted_${PLANNER}"   # job and log names carry the planner
+[ "$TARGET" = "null_edit" ] && TARGET="null_edit_${PLANNER}"
 
 QOS="${QOS:-$DEFAULT_QOS}"
 MEM="${MEM:-256G}"
 TIME="${TIME:-$DEFAULT_TIME}"
-PYTHON="${PYTHON:-python}"
+# Interpreter for the local (no-VLM) targets: the uv environment where there is one, else python.
+if [ -z "${PYTHON:-}" ]; then
+    if command -v uv > /dev/null 2>&1; then PYTHON="uv run python"; else PYTHON="python"; fi
+fi
 PROPOSER="${PROPOSER:-Qwen/Qwen3-VL-30B-A3B-Thinking-FP8}"
 N="${N:-$DEFAULT_N}"
 K="${K:-1}"

@@ -12,9 +12,9 @@
 host=`hostname -s`
 echo $CUDA_VISIBLE_DEVICES
 
-module load external
-module load conda
-conda activate er-model-vllm
+# The checkout's uv environment with the serving and editor extras (pyproject.toml); no conda.
+export HF_HOME="${HF_HOME:-/depot/antoniob/data/lin1736/.cache/huggingface}"
+RUN=(uv run --extra serve --extra edit)
 
 
 input_csv_path="$1"
@@ -25,7 +25,7 @@ rang="$5"
 
 echo "Range for attack_original experiment: $rang"
 
-python src/attack_original.py \
+"${RUN[@]}" python src/attack_original.py \
        --input_csv_path "$input_csv_path" \
        --image_root "$image_root" \
        --rang $rang \

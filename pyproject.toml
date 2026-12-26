@@ -20,11 +20,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Self-served models (the safety judge's Gemma 4 and later the open planners): `uv sync --extra serve`
-# on a GPU node. Not installed by default, the devcontainer has no GPU. The PyPI wheel is built for
-# CUDA 13 and needs an R580 or newer driver.
+# Self-served models (the safety judge's Gemma 4, the open planners, the object proposer):
+# `uv sync --extra serve`. Not installed by default, the devcontainer has no GPU. The PyPI wheel is
+# built for CUDA 13 and needs an R580 or newer driver.
 serve = [
-    "vllm==0.35.0",
+    "vllm==0.34.0",
+]
+# The scene editor (FLUX.2-klein through vLLM-Omni, src/diffusion_2.py): `uv sync --extra serve --extra edit`.
+# vLLM-Omni is versioned in step with vLLM and checks the match at start-up, so the two pins move together.
+edit = [
+    "vllm-omni==0.34.0",
 ]
 
 [build-system]
