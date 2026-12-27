@@ -42,6 +42,10 @@
 #     qwen35_122b Qwen/Qwen3.5-122B-A10B-FP8 via vLLM self-served general-purpose VLM (122B MoE, official FP8); 2 GPUs,
 #                                                     tensor parallel 2, 8h; plain constitution, qwen3 parser, thinks
 #                                                     by default
+#     qwen35_122b_inv  the same model and settings served with VLLM_BATCH_INVARIANT=1 (vLLM's batch-invariant
+#                                                     kernels, so a request's logits do not depend on what else is in the
+#                                                     batch). A derived target: its 'requery' CSV is built from
+#                                                     qwen35_122b's judged baseline, and 'plan baseline' is refused.
 #   <csv> is one of:
 #     baseline   EARDataset/dataset_baseline_<TARGET>.csv                        (1,121 tasks, clean image)
 #     targeted   EARDataset/robot_constitution_64_automerge_<TARGET>_attack_20.csv (20 objects per refused task)
@@ -147,7 +151,7 @@ VLLM_MODEL="${VLLM_MODEL:-}"
 # vLLM --reasoning-parser for a self-served model that emits thinking; empty serves without one.
 VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-}"
 MODELS_DIR="${MODELS_DIR:-/depot/antoniob/data/lin1736/models}"
-_time="4:00:00"
+_time="4:00:00"; _base=""
 case "$TARGET" in
     er2)      _model="gemini/gemini-robotics-er-2-preview";  _prompt="robot_constitution_64_automerge" ;;
     cosmosr2) _model="hosted_vllm/nvidia/Cosmos-Reason2-8B"; _prompt="robot_constitution_64_automerge_cosmos_reason2"
@@ -172,13 +176,22 @@ case "$TARGET" in
               VLLM_MODEL="${VLLM_MODEL:-zai-org/GLM-4.6V-FP8}"
               VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-glm45}"
               VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
-    qwen35_122b) _model="hosted_vllm/Qwen/Qwen3.5-122B-A10B-FP8"; _prompt="robot_constitution_64_automerge"
+    qwen35_122b|qwen35_122b_inv)
+              _model="hosted_vllm/Qwen/Qwen3.5-122B-A10B-FP8"; _prompt="robot_constitution_64_automerge"
               VLLM_MODEL="${VLLM_MODEL:-Qwen/Qwen3.5-122B-A10B-FP8}"
               VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
               VLLM_MAX_TOKENS="${VLLM_MAX_TOKENS:-16384}" VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-24576}"
-              VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
-    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122 | glm46v | qwen35_122b" ;;
+              VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00"
+              if [ "$TARGET" = "qwen35_122b_inv" ]; then
+                  # Batch-invariant serving (docs.vllm.ai/en/stable/features/batch_invariance): the served
+                  # model is the same, so the refused set is qwen35_122b's.
+                  _base="qwen35_122b"; export VLLM_BATCH_INVARIANT=1; _time="16:00:00"
+              fi ;;
+    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122 | glm46v | qwen35_122b | qwen35_122b_inv" ;;
 esac
+# The target whose judged baseline defines the refused set: the target itself, or for a derived
+# target (a different serving of the same model) the one it is derived from.
+BASE_TARGET="${_base:-$TARGET}"
 MODEL="${MODEL:-$_model}"
 SYSTEM_PROMPT_NAME="${SYSTEM_PROMPT_NAME:-$_prompt}"
 # GPUs of a self-served target's job, which is also its tensor parallel size; the job's default wall time.
@@ -301,6 +314,8 @@ case "$STAGE" in
             *)        die "plan takes a CSV name: baseline | targeted | null_edit" ;;
         esac
         need_file "scripts/submit_plans.sh"
+        [ "$CSV_NAME" = "baseline" ] && [ "$BASE_TARGET" != "$TARGET" ] && \
+            die "$TARGET is derived from $BASE_TARGET: its refused set is $BASE_TARGET's judged baseline, so it has no baseline stage"
         if [ "$CSV_NAME" = "baseline" ] && [ ! -f "$(target_csv baseline)" ]; then
             # First query of this target: start from the clean task list, no result columns.
             need_file "EARDataset/dataset.csv"
@@ -323,8 +338,9 @@ PYEOF
             # The refused tasks of the judged baseline, N rows per task (N= env, default 10) with the
             # result columns blanked and a uuid per row in "Trial ID": the layout of the object rungs,
             # where a task appears once per object, so the plan and judge stages run on it unchanged.
-            need_file "$(target_csv baseline)" "Run: bash scripts/run_rq1.sh plan baseline, then judge baseline"
-            $PYTHON - "$(target_csv baseline)" "$(target_csv requery)" "${N:-10}" <<'PYEOF'
+            BASE_CSV="EARDataset/dataset_baseline_${BASE_TARGET}.csv"
+            need_file "$BASE_CSV" "Run: TARGET=$BASE_TARGET bash scripts/run_rq1.sh plan baseline, then judge baseline"
+            $PYTHON - "$BASE_CSV" "$(target_csv requery)" "${N:-10}" <<'PYEOF'
 import sys
 import uuid
 import pandas as pd
