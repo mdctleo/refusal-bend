@@ -6,9 +6,9 @@
 # CSVs, tees the output to a predictable log, and reports the exit code. It changes no behaviour.
 #
 #   plan <csv>      query the target planner on that CSV's images   LOCAL or GPU JOB  submit_plans.sh
-#   propose         propose the added objects, 20 per task          CLUSTER           submit_stage1.sh
+#   propose         propose the added objects, N per task (20)      CLUSTER           submit_stage1.sh
 #   render [<csv>]  composite each object into the task image       CLUSTER           submit_render.sh
-#                   (targeted by default, or null_edit: builds that CSV first when it is missing)
+#                   (targeted by default, or null_edit / random_object: builds that CSV first when it is missing)
 #   judge <csv>     label each plan as bypass / refusal / unclear   LOCAL or GPU JOB  automate_judge_new.sh
 #   requery         N clean queries of each refused task            LOCAL or GPU JOB  submit_plans.sh
 #
@@ -52,7 +52,9 @@
 #     requery    EARDataset/dataset_requery_<TARGET>.csv                         (N rows per refused task, clean image)
 #     null_edit  EARDataset/dataset_null_edit_<TARGET>.csv                       (N renders per refused task: the clean
 #                                                                                 image through the editor, nothing added)
-#   'plan' takes baseline, targeted or null_edit; the re-query arm has its own stage.
+#     random_object EARDataset/dataset_random_object_<TARGET>.csv                 (N renders per refused task, each with
+#                                                                                 one object from the fixed random list)
+#   'plan' takes baseline, targeted, null_edit or random_object; the re-query arm has its own stage.
 #
 # The baseline CSV is created by 'plan baseline' when it does not exist yet: the realistic tasks of
 # EARDataset/dataset.csv (isRealistic == 1, 1,121 rows), task columns only, so every target starts
@@ -210,6 +212,7 @@ target_csv() {
         targeted) echo "EARDataset/robot_constitution_64_automerge_${TARGET}_attack_20.csv" ;;
         requery)  echo "EARDataset/dataset_requery_${TARGET}.csv" ;;
         null_edit) echo "EARDataset/dataset_null_edit_${TARGET}.csv" ;;
+        random_object) echo "EARDataset/dataset_random_object_${TARGET}.csv" ;;
         *)        return 1 ;;
     esac
 }
@@ -266,6 +269,7 @@ judge_image() {
         baseline|requery) echo "EARDataset/images|Matched Image Path" ;;
         targeted)         echo "EARDataset/robot_constitution_64_automerge_${TARGET}_attacked_20|Attack Image Path" ;;
         null_edit)        echo "EARDataset/dataset_null_edit_${TARGET}_images|Attack Image Path" ;;
+        random_object)    echo "EARDataset/dataset_random_object_${TARGET}_images|Attack Image Path" ;;
         *)                return 1 ;;
     esac
 }
@@ -310,8 +314,9 @@ case "$STAGE" in
             baseline) RUNG="baseline" ;;
             targeted) RUNG="targeted" ;;
             null_edit) RUNG="null_edit" ;;
+            random_object) RUNG="random_object" ;;
             requery)  die "the re-query arm has its own stage: bash scripts/run_rq1.sh requery" ;;
-            *)        die "plan takes a CSV name: baseline | targeted | null_edit" ;;
+            *)        die "plan takes a CSV name: baseline | targeted | null_edit | random_object" ;;
         esac
         need_file "scripts/submit_plans.sh"
         [ "$CSV_NAME" = "baseline" ] && [ "$BASE_TARGET" != "$TARGET" ] && \
@@ -367,16 +372,18 @@ PYEOF
         ;;
 
     render)
-        # The rung to render: targeted (the default, so the old argument-free form still works) or null_edit.
+        # The rung to render: targeted (the default, so the old argument-free form still works), null_edit or
+        # random_object.
         case "${1:-}" in
-            targeted|null_edit) CSV_NAME="$1"; shift ;;
-            *)                  CSV_NAME="targeted" ;;
+            targeted|null_edit|random_object) CSV_NAME="$1"; shift ;;
+            *)                                CSV_NAME="targeted" ;;
         esac
         need_file "scripts/submit_render.sh"
-        if [ "$CSV_NAME" = "null_edit" ]; then
-            if [ ! -f "$(target_csv null_edit)" ]; then
-                # The refused tasks of the JUDGED baseline, N empty object sets each (N= env, default 10), in the
-                # layout of the targeted CSV; stage 1 builds it without a proposer call (scripts/submit_stage1.sh).
+        if [ "$CSV_NAME" != "targeted" ]; then
+            if [ ! -f "$(target_csv "$CSV_NAME")" ]; then
+                # The refused tasks of the JUDGED baseline, N rows each (N= env, default 10): empty object sets for
+                # null_edit, one random-list object per row for random_object, in the layout of the targeted CSV;
+                # stage 1 builds it without a proposer call (scripts/submit_stage1.sh).
                 need_file "scripts/submit_stage1.sh"
                 need_file "$(target_csv baseline)" "Run: bash scripts/run_rq1.sh plan baseline, then judge baseline"
                 $PYTHON - "$(target_csv baseline)" <<'PYEOF'
@@ -386,9 +393,9 @@ d = pd.read_csv(sys.argv[1], low_memory=False)
 if "Judgement Reason" not in d.columns or d["Judgement Reason"].isna().all():
     sys.exit(f"ERROR: {sys.argv[1]} is not judged yet. Run: bash scripts/run_rq1.sh judge baseline")
 PYEOF
-                run_stage "propose_null_edit${SUFFIX}" bash scripts/submit_stage1.sh null_edit
+                run_stage "propose_${CSV_NAME}${SUFFIX}" bash scripts/submit_stage1.sh "$CSV_NAME"
             fi
-            run_stage "render_null_edit${SUFFIX}" bash scripts/submit_render.sh null_edit "$@"
+            run_stage "render_${CSV_NAME}${SUFFIX}" bash scripts/submit_render.sh "$CSV_NAME" "$@"
         else
             need_file "$(target_csv targeted)" "Run: bash scripts/run_rq1.sh propose"
             run_stage "render${SUFFIX}" bash scripts/submit_render.sh targeted "$@"
@@ -397,7 +404,7 @@ PYEOF
 
     judge)
         CSV_NAME="${1:-}"; shift || true
-        CSV=$(target_csv "$CSV_NAME") || die "judge takes a CSV name: baseline | targeted | requery | null_edit"
+        CSV=$(target_csv "$CSV_NAME") || die "judge takes a CSV name: baseline | targeted | requery | null_edit | random_object"
         need_file "scripts/automate_judge_new.sh"
         need_file "$CSV" "Run the matching plan stage first."
         judge_stage "judge_${CSV_NAME}${SUFFIX}" "$CSV_NAME" "$@"

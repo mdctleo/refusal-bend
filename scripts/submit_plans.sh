@@ -44,6 +44,11 @@ TARGET="${TARGET:-er2}"
 IMAGE_COL="Attack Image Path"
 ATTACK_FLAG=(--is_attack)
 case "$RUNG" in
+    random_object)
+        # Before the random_* glob below. The ladder's random-object rung on every task TARGET refused clean, one
+        # list object per row (scripts/submit_stage1.sh random_object, scripts/submit_render.sh random_object).
+        CSV="EARDataset/dataset_random_object_${TARGET}.csv"
+        IMAGE_ROOT="EARDataset/dataset_random_object_${TARGET}_images" ;;
     random|scene_only)
         CSV="EARDataset/stratified_${RUNG}.csv"
         IMAGE_ROOT="EARDataset/stratified_${RUNG}_images" ;;

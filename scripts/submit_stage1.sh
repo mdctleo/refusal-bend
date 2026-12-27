@@ -18,7 +18,12 @@
 #                 (EARDataset/dataset_baseline_<TARGET>.csv, Judgement==0, so the judged baseline is both the task
 #                 list and the filter): no VLM, N empty object sets per task (default 10)
 #                 -> EARDataset/dataset_null_edit_<TARGET>.csv -- FINE TO RUN ON THE LOGIN NODE
+#   random_object the random-object rung of the ladder on the same tasks: no VLM, N single objects per task drawn
+#                 from RANDOM_OBJECT_LIST (default 10, seeded per task), so the editor adds an object unrelated
+#                 to the task -> EARDataset/dataset_random_object_<TARGET>.csv -- FINE TO RUN ON THE LOGIN NODE
 #   (attack_stage1.py has no --rang, so this stage is not sharded)
+#   Inside a job already (a scripts/launch/ launcher), the VLM proposer runs on that job's GPU instead of
+#   being submitted again.
 #
 # Run from repo root:
 #   bash scripts/submit_stage1.sh targeted_er2
@@ -45,6 +50,15 @@ case "$TARGET" in
         DEFAULT_N=20
         # no resume: a preempted standby job loses every proposal, so default to the .sub's normal/12h.
         DEFAULT_QOS="normal"; DEFAULT_TIME="12:00:00" ;;
+    random_object)
+        # Before the random_* glob below. The ladder's random-object rung on every task PLANNER refused clean: the
+        # null-edit layout (judged baseline as task list and filter, N rows per task) with one list object per row.
+        INPUT_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"
+        EVAL_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"
+        OUT_CSV="EARDataset/dataset_random_object_${PLANNER}.csv"
+        PROMPT="random_list"
+        DEFAULT_N=10
+        DEFAULT_QOS="standby"; DEFAULT_TIME="4:00:00" ;;
     scene_only|random)
         INPUT_CSV="EARDataset/stratified_baseline.csv"   # the 200 tasks (its Judgement is the re-query; NOT the filter)
         EVAL_CSV="EARDataset/dataset_realistic.csv"      # clean-run judgements: all 200 tasks are Judgement==0 here
@@ -80,6 +94,7 @@ case "$TARGET" in
 esac
 [ "$TARGET" = "targeted" ] && TARGET="targeted_${PLANNER}"   # job and log names carry the planner
 [ "$TARGET" = "null_edit" ] && TARGET="null_edit_${PLANNER}"
+[ "$TARGET" = "random_object" ] && TARGET="random_object_${PLANNER}"
 
 QOS="${QOS:-$DEFAULT_QOS}"
 MEM="${MEM:-256G}"
@@ -124,6 +139,13 @@ if [ "$PROMPT" = "random_list" ] || [ "$PROMPT" = "null_edit" ]; then
         --k "$K" \
         --system_prompt_name "$PROMPT"
     exit 0
+fi
+
+# Inside a job already (a scripts/launch/ launcher submitted through the gateway): propose here, on this
+# job's GPU, instead of submitting another job.
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    echo "stage 1 ($TARGET, model=$PROPOSER, n=$N k=$K) in job $SLURM_JOB_ID"
+    exec bash scripts/attack_stage_1.sub "$INPUT_CSV" "$EVAL_CSV" "$OUT_CSV" "$IMAGE_ROOT" "$PROPOSER" "$N" "$K" "$PROMPT"
 fi
 
 jid=$(sbatch --parsable \

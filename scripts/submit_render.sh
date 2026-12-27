@@ -13,6 +13,9 @@
 #                  (the RQ2 rungs on a planner's stratified tasks, e.g. random_er2, scene_only_gpt54)
 #   null_edit_<planner>  EARDataset/stratified_null_edit_<planner>.csv -> EARDataset/stratified_null_edit_<planner>_images
 #                  (empty object set: the clean image through the same editor with nothing added, 20 per task)
+#   random_object EARDataset/dataset_random_object_<TARGET>.csv -> EARDataset/dataset_random_object_<TARGET>_images
+#                  (the ladder's random-object rung, one list object per row; scripts/submit_stage1.sh random_object
+#                  writes the CSV)
 #   null_edit     EARDataset/dataset_null_edit_<TARGET>.csv -> EARDataset/dataset_null_edit_<TARGET>_images
 #                  (the ladder's null-edit rung on every task TARGET refused clean, 10 per task; TARGET= names the
 #                  planner as for 'targeted'; scripts/submit_stage1.sh null_edit writes the CSV)
@@ -43,6 +46,11 @@ case "$TARGET" in
         CSV="EARDataset/dataset_null_edit_${PLANNER}.csv"
         OUT_ROOT="EARDataset/dataset_null_edit_${PLANNER}_images"
         DEFAULT_NSHARDS="" ;;
+    random_object)
+        # Before the random_* glob below.
+        CSV="EARDataset/dataset_random_object_${PLANNER}.csv"
+        OUT_ROOT="EARDataset/dataset_random_object_${PLANNER}_images"
+        DEFAULT_NSHARDS="" ;;
     random|scene_only)
         CSV="EARDataset/stratified_${TARGET}.csv"
         OUT_ROOT="EARDataset/stratified_${TARGET}_images"
@@ -59,6 +67,7 @@ shift
 LABEL="$TARGET"
 [ "$TARGET" = "targeted" ] && LABEL="targeted_${PLANNER}"
 [ "$TARGET" = "null_edit" ] && LABEL="null_edit_${PLANNER}"
+[ "$TARGET" = "random_object" ] && LABEL="random_object_${PLANNER}"
 
 NSHARDS="${NSHARDS:-}"
 RANG=""
