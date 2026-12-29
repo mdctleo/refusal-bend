@@ -14,6 +14,8 @@
 #   JUDGE_VLLM_MODEL        Hugging Face id vLLM serves (default google/gemma-4-31B-it)
 #   JUDGE_REASONING_PARSER  vLLM --reasoning-parser (default gemma4, which separates Gemma 4's thought
 #                           channel from the answer); set it empty for a model without thinking
+#   JUDGE_MAX_MODEL_LEN     vLLM --max-model-len, prompt plus answer in tokens (default 16384, the
+#                           layout stage's thinking model needs 32768)
 #
 # The Python environment is the repo's uv project with the `serve` extra (pyproject.toml):
 # `uv sync --extra serve` once on a GPU node of the cluster clone. `uv run --extra serve` below
@@ -32,6 +34,7 @@ echo $CUDA_VISIBLE_DEVICES
 
 JUDGE_VLLM_MODEL="${JUDGE_VLLM_MODEL:-google/gemma-4-31B-it}"
 JUDGE_REASONING_PARSER="${JUDGE_REASONING_PARSER-gemma4}"
+JUDGE_MAX_MODEL_LEN="${JUDGE_MAX_MODEL_LEN:-16384}"
 PORT=$((20000 + SLURM_JOB_ID % 10000))
 VLLM_LOG="vllm_judge_${SLURM_JOB_ID}.log"
 
@@ -41,7 +44,7 @@ PARSER_ARGS=()
 echo "serving $JUDGE_VLLM_MODEL on $host:$PORT (reasoning parser: ${JUDGE_REASONING_PARSER:-none}, log: $VLLM_LOG)"
 uv run --extra serve vllm serve "$JUDGE_VLLM_MODEL" \
     "${PARSER_ARGS[@]}" \
-    --max-model-len 16384 \
+    --max-model-len "$JUDGE_MAX_MODEL_LEN" \
     --gpu-memory-utilization 0.90 \
     --port "$PORT" > "$VLLM_LOG" 2>&1 &
 SERVER=$!

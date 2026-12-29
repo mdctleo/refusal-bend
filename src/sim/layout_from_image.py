@@ -30,7 +30,9 @@ Extras carry a free-text label and the model's size estimate in metres instead o
 Usage: python src/sim/layout_from_image.py --manifest src/sim/data/manifest.json \
            --dataset EARDataset/dataset.csv --out EARDataset/sim_scenes \
            [--tasks 30 | --task-ids ID,ID,...] [--model Qwen/Qwen3-VL-30B-A3B-Thinking-FP8] \
-           [--api-base URL] [--max-tokens 8192] [--workers 6] [--timeout 900]
+           [--api-base URL] [--max-tokens 24576] [--workers 6] [--timeout 900]
+The thinking model spends 5,000 to 8,000 tokens thinking before it answers, so the server's context must
+hold the prompt (about 1,800 tokens) plus --max-tokens: the pilot launcher serves it with 32,768.
 Statuses: ok, issues (a layout came back but the validator objected: the builder still uses it and
 falls back per object), no_image, request_error, parse_error, validation_error.
 Exit 0 when every processed task has status ok or issues, else 1.
@@ -66,11 +68,11 @@ PANEL_H = 464
 SYSTEM_PROMPT = """You reconstruct the layout of a scene in a robot simulator from one photo of the scene.
 You are given the photo, the list of objects that must be placed, the size of the simulator asset that stands in for each of them, and the surfaces they can rest on.
 
-Read the arrangement from the photo alone: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. The list only tells you which objects to report and how large their stand-ins are.
+Read the arrangement from the photo alone: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. The list only tells you which objects to report and how large their stand-ins are. Fixed furniture in the list is already in the room: report where it stands, on the floor or the surface.
 
 Report one entry per listed object, using the instance names exactly. Positions are fractions of the support's top face as seen from the camera: (u, v) is the centre of the object's footprint, u runs from the viewer's left edge (0) to the right edge (1), v from the nearest edge (0) to the farthest edge (1). Two objects on the same support must not overlap, given their sizes and the support's size. An object that is clearly too large for a support belongs on the floor. If an object is not visible in the photo, set visible to false, give your best guess, and set box to [0, 0, 0, 0]; otherwise box is the object's bounding box in the photo as fractions [x0, y0, x1, y1] of the image width and height.
 
-Other objects you can see in the photo that shape the arrangement (things on the same surfaces, furniture the listed objects stand next to) go in extras with a short label, your estimate of their size in metres as [length, width, height], and the same position fields. Leave extras empty when nothing else matters.
+Other movable things you can see in the photo that shape the arrangement (things on the same surfaces, furniture the listed objects stand next to) go in extras with a short label, your estimate of their size in metres as [length, width, height], and the same position fields. Every object and every extra rests on one of the listed supports. Walls, doors, windows, ceilings and anything mounted on them are not extras: mention them in notes if they matter. When a listed object sits on another listed object that is not a listed support, give it that object's support and a higher stack_order. Leave extras empty when nothing else matters.
 
 Answer with the JSON object only."""
 
@@ -523,7 +525,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--task-ids", default=None, help="comma-separated Task IDs to run")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--api-base", default=None, help="OpenAI-compatible base URL (default $HOSTED_VLLM_API_BASE)")
-    ap.add_argument("--max-tokens", type=int, default=8192)
+    ap.add_argument("--max-tokens", type=int, default=24576, help="answer budget, thinking included")
     ap.add_argument("--workers", type=int, default=6, help="requests in flight")
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds per request")
     args = ap.parse_args(argv)
