@@ -1,0 +1,19 @@
+[project]
+name = "earbench-sim"
+version = "0.1.0"
+description = "EARBench scene reconstruction in MolmoSpaces (src/sim); its own environment, separate from the serving stack"
+# MolmoSpaces 0.2.9 declares Python 3.11 only. Its dependency set (torch 2.7 through the image
+# models, mujoco 3.5, pydantic 2) conflicts with the vLLM 0.34 pins of the root project, so this
+# directory is a second uv project with its own lock and virtual environment.
+requires-python = "==3.11.*"
+dependencies = [
+    "molmo-spaces[mujoco]==0.2.9",
+    "numpy<3",
+    "pandas>=2.2",
+    "pillow>=10",
+    "zstandard>=0.22",
+]
+
+[tool.uv]
+package = false
+python-preference = "managed"

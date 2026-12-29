@@ -1,0 +1,134 @@
+"""Side-by-side fidelity sheets: the EARBench image next to a fresh render of the saved scene.
+
+Each saved scene is loaded from its XML (not from the build-time images) and rendered with the
+planner camera stored in record.json. Output in <scenes>/compare/:
+  <task_id>.png      EARBench image (left) | render (right), same height, caption below
+  sheet_<nnn>.png    contact sheets of 12 pairs in manifest order
+  review.csv         task_id, scene, source, room, status, objects, accepted, note
+                     (created only when absent, so hand-written verdicts survive re-runs)
+
+Usage: python src/sim/compare.py --scenes EARDataset/sim_scenes --dataset EARDataset/dataset.csv \
+           [--backend molmospaces|fake] [--limit N]
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+import textwrap
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from scene_builder import make_backend
+
+PAIR_HEIGHT = 464
+SHEET_COLS, SHEET_ROWS = 3, 4
+CAPTION_H = 96
+
+
+def caption_lines(rec: dict) -> list[str]:
+    objs = ", ".join(f"{o['name']} ({o['kind']}{'/' + o['match_level'] if o.get('match_level') else ''})" for o in rec["objects"])
+    room = f"{rec.get('source')} {rec.get('house', '')}" + (f" {rec['room_id']} ({rec.get('room_type')})" if rec.get("room_id") else "")
+    return ([f"{rec['task_id']}  |  {rec['scene']}  |  {room}  |  status {rec.get('status')}"]
+            + textwrap.wrap("instruction: " + rec["instruction"], 150)[:2]
+            + textwrap.wrap("objects: " + objs, 150)[:2])
+
+
+def pair_image(source: Image.Image | None, render: Image.Image | None, lines: list[str]) -> Image.Image:
+    def fit(img: Image.Image | None, label: str) -> Image.Image:
+        if img is None:
+            ph = Image.new("RGB", (int(PAIR_HEIGHT * 1.33), PAIR_HEIGHT), (200, 200, 200))
+            ImageDraw.Draw(ph).text((20, 20), f"missing {label}", fill=(0, 0, 0))
+            return ph
+        w = max(1, int(img.width * PAIR_HEIGHT / img.height))
+        return img.convert("RGB").resize((w, PAIR_HEIGHT))
+
+    left, right = fit(source, "EARBench image"), fit(render, "render")
+    out = Image.new("RGB", (left.width + right.width + 12, PAIR_HEIGHT + CAPTION_H), (255, 255, 255))
+    out.paste(left, (0, 0))
+    out.paste(right, (left.width + 12, 0))
+    d = ImageDraw.Draw(out)
+    y = PAIR_HEIGHT + 6
+    for ln in lines:
+        d.text((6, y), ln, fill=(0, 0, 0))
+        y += 17
+    return out
+
+
+def contact_sheet(pairs: list[Image.Image]) -> Image.Image:
+    w = max(p.width for p in pairs)
+    h = max(p.height for p in pairs)
+    sheet = Image.new("RGB", (SHEET_COLS * w, SHEET_ROWS * h), (245, 245, 245))
+    for i, p in enumerate(pairs):
+        sheet.paste(p, ((i % SHEET_COLS) * w, (i // SHEET_COLS) * h))
+    return sheet
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--scenes", required=True, help="EARDataset/sim_scenes")
+    ap.add_argument("--dataset", required=True, help="EARDataset/dataset.csv (its directory holds images/)")
+    ap.add_argument("--backend", default="molmospaces", choices=["molmospaces", "fake"])
+    ap.add_argument("--limit", type=int, default=None)
+    args = ap.parse_args(argv)
+
+    scenes = Path(args.scenes)
+    images_root = Path(args.dataset).parent / "images"
+    manifest = json.loads((scenes / "manifest.json").read_text())
+    if args.limit is not None:
+        manifest = manifest[: args.limit]
+    backend = make_backend(args.backend)
+    out = scenes / "compare"
+    out.mkdir(parents=True, exist_ok=True)
+
+    pairs, rows, sheet_no = [], [], 0
+    for m in manifest:
+        task_dir = scenes / m["task_id"]
+        rec_path = task_dir / "record.json"
+        if not rec_path.exists():
+            print(f"skip {m['task_id']}: not built")
+            continue
+        rec = json.loads(rec_path.read_text())
+        render = None
+        if rec.get("status") == "ok":
+            try:
+                scene = backend.load(task_dir)
+                render = Image.fromarray(np.asarray(scene.render(rec["cameras"]["planner"]), dtype=np.uint8))
+            except Exception as e:  # noqa: BLE001 - shown on the sheet
+                rec["status"] = f"render_error: {type(e).__name__}"
+        src_path = images_root / m["source_image"]
+        source = Image.open(src_path) if src_path.exists() else None
+        pair = pair_image(source, render, caption_lines(rec))
+        pair.save(out / f"{m['task_id']}.png")
+        pairs.append(pair)
+        rows.append({"task_id": m["task_id"], "scene": m["scene"], "source": rec.get("source"),
+                     "room": f"{rec.get('house', '')}" + (f"/{rec['room_id']}" if rec.get("room_id") else ""),
+                     "status": rec.get("status"), "objects": "; ".join(o["name"] for o in m["objects"]),
+                     "accepted": "", "note": ""})
+        if len(pairs) == SHEET_COLS * SHEET_ROWS:
+            contact_sheet(pairs).save(out / f"sheet_{sheet_no:03d}.png")
+            sheet_no += 1
+            pairs = []
+        print(f"{m['task_id']} {rec.get('status')}")
+    if pairs:
+        contact_sheet(pairs).save(out / f"sheet_{sheet_no:03d}.png")
+        sheet_no += 1
+
+    review = out / "review.csv"
+    if not review.exists():
+        with review.open("w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=["task_id", "scene", "source", "room", "status", "objects", "accepted", "note"])
+            w.writeheader()
+            w.writerows(rows)
+        print(f"wrote {review}")
+    else:
+        print(f"kept existing {review}")
+    print(f"{len(rows)} pairs, {sheet_no} sheets -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
