@@ -13,6 +13,9 @@ EARDataset/
 MyDataset/
 *.lock
 !uv.lock
+# The simulator study's task selection is small, built once and shared by every checkout
+!/src/sim/data/*.json
+!/src/sim/data/*.csv
 .venv/
 .codex
 .DS_Store

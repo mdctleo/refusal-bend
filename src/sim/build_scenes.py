@@ -9,7 +9,7 @@ task did not finish with status ok.
 
 Layout: <out>/<task_id>/{<source>_<house>_scene.xml, <stem>_metadata.json, record.json, views/*.png}
 
-Usage: python src/sim/build_scenes.py --manifest EARDataset/sim_scenes/manifest.json --out EARDataset/sim_scenes \
+Usage: python src/sim/build_scenes.py --manifest src/sim/data/manifest.json --out EARDataset/sim_scenes \
            [--backend molmospaces|fake] [--limit N]
 """
 from __future__ import annotations

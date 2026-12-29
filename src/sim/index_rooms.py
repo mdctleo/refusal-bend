@@ -8,7 +8,7 @@ Output: <out>/holodeck_rooms.json = {"meta": {...}, "rooms": [room records]}, on
   house (int), room_id (str), room_type (lower-cased), floor_polygon ([[x, z], ...]),
   objects ([{id, name, asset_id, position}], children included).
 
-Usage: python src/sim/index_rooms.py --out EARDataset/sim_scenes [--count 5000] [--seed 0] [--overwrite]
+Usage: python src/sim/index_rooms.py --out src/sim/data [--count 5000] [--seed 0] [--overwrite]
 """
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def parse_house(k: int, tar_bytes: bytes) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True, help="output directory (EARDataset/sim_scenes)")
+    ap.add_argument("--out", required=True, help="output directory (src/sim/data, committed)")
     ap.add_argument("--count", type=int, default=5000, help="houses to sample (default 5000)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--split", default="train", choices=["train", "val"])

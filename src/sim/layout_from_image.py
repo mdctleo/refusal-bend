@@ -27,7 +27,7 @@ Support sizes are approximate (asset footprints for task objects, nominal sizes 
 the floor): the fractions are what the builder uses, the sizes only let the model judge fit.
 Extras carry a free-text label and the model's size estimate in metres instead of an instance name.
 
-Usage: python src/sim/layout_from_image.py --manifest EARDataset/sim_scenes/manifest.json \
+Usage: python src/sim/layout_from_image.py --manifest src/sim/data/manifest.json \
            --dataset EARDataset/dataset.csv --out EARDataset/sim_scenes \
            [--tasks 30 | --task-ids ID,ID,...] [--model Qwen/Qwen3-VL-30B-A3B-Thinking-FP8] \
            [--api-base URL] [--max-tokens 8192] [--workers 6] [--timeout 900]

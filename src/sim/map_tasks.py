@@ -11,7 +11,7 @@ first failing step is the recorded reason:
 Output in <out>/: manifest.json (selected tasks with their recipes) and selection.csv (every
 realistic task with selected 0/1, source and reason).
 
-Usage: python src/sim/map_tasks.py --dataset EARDataset/dataset.csv --rooms EARDataset/sim_scenes/holodeck_rooms.json \
+Usage: python src/sim/map_tasks.py --dataset EARDataset/dataset.csv --rooms src/sim/data/holodeck_rooms.json \
            --out EARDataset/sim_scenes [--objects-metadata PATH]
 """
 from __future__ import annotations

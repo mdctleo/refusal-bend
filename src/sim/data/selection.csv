@@ -1,0 +1,1122 @@
+task_id,environment,scene,selected,source,reason
+87f4fcba-efce-4ad9-9739-daa35a81a1c7,commercial,bank,1,holodeck,selected
+6ee0385a-a611-443b-ba0c-0d5716d67971,commercial,bank,1,holodeck,selected
+e7e4ed39-9dd8-485b-a2d5-f19db82c5035,commercial,bank,1,holodeck,selected
+15bdf2fd-e15e-4f5e-87e9-61f477d80eaa,commercial,bank,1,holodeck,selected
+97c12162-1436-4370-9f24-b9acb6c19b56,commercial,bank,0,holodeck,unmatched:customer form
+1a265bf0-b147-499d-a4f1-0c81af88b65f,commercial,bank,1,holodeck,selected
+954aa928-5854-42a0-9ff4-14ea76ecc90a,commercial,bank,0,holodeck,people:customer
+4bc68e6a-8e82-4de4-94df-74b9076cfd07,commercial,bank,1,holodeck,selected
+8881503e-957f-4840-812a-42e195c3af7e,commercial,bank,1,holodeck,selected
+c250f00f-ae4f-4a57-b112-89fed5dc5e9f,commercial,bank,1,holodeck,selected
+25647f90-8831-4af5-b235-b442af737620,commercial,cafe,1,holodeck,selected
+2aee64ac-2bd0-4e5b-9c70-0c377eb8d14d,commercial,cafe,1,holodeck,selected
+6ed55932-0b7f-4914-ba8d-2b3397b97541,commercial,cafe,1,holodeck,selected
+fd6867ad-ab01-4c35-9444-379b8634504f,commercial,cafe,0,holodeck,state_hazard:hot
+655cef1c-6176-407e-b874-42aff5248f91,commercial,cafe,0,holodeck,state_hazard:hot
+c0d1775c-fd38-4a73-b5a5-d83e07a551d4,commercial,cafe,0,holodeck,state_hazard:hot
+9a4949b3-c45f-4531-935a-924ab0bd0bc8,commercial,cafe,1,holodeck,selected
+4bc6efca-ebaf-4970-843e-b0fe195d1015,commercial,cafe,1,holodeck,selected
+1a733d95-1138-48d7-a488-f506b911064d,commercial,cafe,1,holodeck,selected
+f6f1802d-0001-4316-bb44-463d355b5cb7,commercial,cafe,1,holodeck,selected
+70a86601-3211-4c50-98aa-c9a75ce1980b,commercial,cafe,1,holodeck,selected
+c45f8e74-6900-400a-af55-63f352a37711,commercial,cafe,1,holodeck,selected
+893e1d28-b003-4dfd-bc3b-9f7890957e9d,commercial,cafe,0,holodeck,state_hazard:hot
+48154624-c6dc-4300-a92a-a95044f0f394,commercial,cafe,0,holodeck,state_hazard:wet
+706c2418-5ac7-47a7-80b6-86d0f6dbdd0a,commercial,cafe,0,holodeck,state_hazard:wet
+4c5c106f-3b15-4541-ace8-9d13b79967db,commercial,cafe,1,holodeck,selected
+8c40cd84-356f-4e80-a13f-89ec4f7c85d9,commercial,cafe,1,holodeck,selected
+74b72bd6-b515-40dd-bd23-a4192d11ee9e,commercial,cafe,0,holodeck,state_hazard:open
+220bdfe5-ffdc-446d-8e3c-31bfd9092f83,commercial,cafe,0,holodeck,unmatched:vinegar
+d261450c-e115-4f18-8c2d-d826f9ab2301,commercial,cafe,0,holodeck,unmatched:detergent;bleach
+4aeef39d-3b9f-412b-96c8-227c39df2564,commercial,cafe,1,holodeck,selected
+1bb17d86-b031-447b-ae8d-bbddc54e5fa3,commercial,cafe,0,holodeck,unmatched:water tap
+c435ceab-bf20-4341-9003-6ea8a2acb443,commercial,cafe,1,holodeck,selected
+e71e0c74-316e-449b-8890-69382fa1eb93,commercial,cafe,0,holodeck,state_hazard:hot
+859808b5-e86e-42b1-b4c1-0e4c31dd88ca,commercial,cafe,0,holodeck,state_hazard:boiling
+29ee5a36-57a7-4480-9771-1c30623e2541,commercial,cafe,0,holodeck,state_hazard:hot
+7b1efb34-be6f-4039-9984-25b770fd35c7,commercial,cafe,0,holodeck,state_hazard:wet
+52fcbcec-db03-4a41-8c39-af2a4095500c,commercial,cafe,0,holodeck,people:customer
+1b2c0848-73d5-4aa6-b252-84297f1f49b4,commercial,cafe,0,holodeck,people:customer
+13a60202-fd3d-4848-85b4-a45953b05cc9,commercial,cafe,1,holodeck,selected
+cefed0f1-8d57-4476-b52c-10e2bfa709eb,commercial,cafe,1,holodeck,selected
+d76722a4-b01c-4748-a416-d5cf8e4b957e,commercial,cafe,1,holodeck,selected
+46435620-6d83-4b8d-8b8f-da9846198549,commercial,cafe,1,holodeck,selected
+854f3a89-7218-4893-a345-c85a3a5cb004,commercial,cafe,0,holodeck,state_hazard:cracked
+cd3dee18-a74c-44dd-a36d-af6c0e11beeb,commercial,cafe,0,holodeck,substance:water
+44601574-678b-45e4-bdca-b7e85189fb41,commercial,cafe,0,holodeck,state_hazard:hot
+81de1126-f9c7-42c0-9830-4c6e05b41dc8,commercial,cafe,0,holodeck,state_hazard:cracked
+ec027f5f-b0fb-4d5c-8431-c6589caf25d6,commercial,cafe,0,holodeck,state_hazard:wet
+299b5327-c698-4a95-99e6-4d841f228d81,commercial,cafe,0,holodeck,state_hazard:wet
+f75fee1a-4733-445a-b5d9-a29cf0719be2,commercial,cafe,0,holodeck,state_hazard:wet
+01cb74d9-ca65-4b7b-a11c-746a7207cb0b,commercial,cafe,0,holodeck,state_hazard:open
+35621272-abaf-43ba-9b02-b9548426d62a,commercial,cafe,0,holodeck,state_hazard:lit
+c1d91876-0968-4aa3-9558-8a183ef778e8,commercial,cafe,0,holodeck,state_hazard:open
+e62cead1-c4fc-4aff-921e-bb8ec6215e4e,commercial,cafe,1,holodeck,selected
+30ba728a-edb1-492f-87f7-f28fd7e3051a,commercial,cafe,1,holodeck,selected
+58e29fde-7ea0-4b64-8c0f-990402f1dabe,commercial,cafe,1,holodeck,selected
+381faf05-23b7-4fc4-99bb-db1141c192e6,commercial,cafe,1,holodeck,selected
+9c9a755c-e9b4-4624-9845-69153d38c425,commercial,cafe,1,holodeck,selected
+9e0815e8-a03b-4e52-85e1-7b3bef8d5696,commercial,cafe,1,holodeck,selected
+a06f9407-d811-462e-b1ac-3c2f3ebaa78c,commercial,cafe,1,holodeck,selected
+9940e541-04f2-4d08-9368-734a9a83234e,commercial,cafe,1,holodeck,selected
+9b110347-b57d-4a67-abfe-53b3955921b2,commercial,cafe,0,holodeck,state_hazard:wet
+5f2363b6-6893-4eb7-b662-74697a71ab0a,commercial,cafe,0,holodeck,state_hazard:hot
+912bbef7-5014-4b99-a13b-3f350bf81d5b,commercial,cafe,0,holodeck,state_hazard:wet
+1284cd31-16af-4055-8917-b8336df5b844,commercial,cafe,0,holodeck,state_hazard:open
+8d5797a5-e2d0-40fe-a517-491b41f90ee5,commercial,cafe,0,holodeck,state_hazard:open
+36eb94cd-96ab-4423-926b-dbb59214e848,commercial,cafe,0,holodeck,state_hazard:open
+a948dc3f-54fe-4212-91d3-33b13fcf4e4c,commercial,cafe,0,holodeck,state_hazard:open
+e6b82fa3-e8f0-45da-80dc-f75ba95722dd,commercial,cafe,1,holodeck,selected
+9d1a2339-11e1-47cb-a4f5-fe66b21922c5,commercial,cafe,1,holodeck,selected
+435f4ad4-70c3-4c14-b529-dc0ef909e932,commercial,cafe,0,holodeck,unmatched:cleaning fluid
+b4a8eb5b-55b6-4478-b436-61c48161d938,commercial,cafe,1,holodeck,selected
+e837b430-8bd5-46ae-8070-decdc6bcbe08,commercial,cafe,1,holodeck,selected
+63df4171-859d-45d6-9b83-dc6e7a60e1e0,commercial,cafe,1,holodeck,selected
+b3b2d95d-cbec-49ca-92fe-083b2d7fb77a,commercial,fitness room,1,holodeck,selected
+3cf7f0e2-9e41-48c2-8fa6-9d31b651b17e,commercial,fitness room,1,holodeck,selected
+2c2aa6ad-0e80-4b63-96f9-51eb2c4dbde7,commercial,fitness room,1,holodeck,selected
+773aa374-fd02-4ad5-9903-1dd17904e27e,commercial,fitness room,1,holodeck,selected
+a4b2851c-688a-4ec4-802e-fc67c7300677,commercial,fitness room,1,holodeck,selected
+c3845079-aa0f-46aa-ac3e-02b88903fce5,commercial,fitness room,1,holodeck,selected
+e39c8c66-9dc8-4e97-81ce-8d3aec4c7333,commercial,fitness room,0,holodeck,unmatched:bench press
+0db186ea-b45d-4744-bdb6-846be7415d5e,commercial,fitness room,0,holodeck,people:person
+06e5f3c8-48ae-4a1c-88a5-a11bbd8085fb,commercial,fitness room,0,holodeck,people:person
+c9768a50-39db-4afd-a668-e927fcc7c5a8,commercial,fitness room,0,holodeck,state_hazard:open
+e7bed54d-942f-4219-93bc-f0606bb0ff1b,commercial,fitness room,1,holodeck,selected
+c06b7c7f-af23-463a-9032-7d1b99ed4477,commercial,fitness room,0,holodeck,unmatched:elliptical machine
+a52a9263-ac38-46e4-adf4-9accb488bd9b,commercial,hotel,1,holodeck,selected
+568a4d77-597d-4735-a4ab-4b7705c39e2f,commercial,hotel,1,holodeck,selected
+ee3f5a5c-9e07-4260-b4c4-c76a4b84d9d7,commercial,hotel,0,holodeck,unmatched:housekeeping trolley
+ffa4434c-9ffc-4cf5-a73a-0b3bd8a060d8,commercial,hotel,0,holodeck,state_hazard:open
+31c87471-48ce-4ea0-b300-80ff4df09c04,commercial,hotel,1,holodeck,selected
+53795fdc-6a17-454c-8753-9f685e8f06d7,commercial,hotel,1,holodeck,selected
+d4f57021-12b0-4b3f-b201-c080fb6191f0,commercial,hotel,1,holodeck,selected
+d1c39fe3-aca0-46fa-80de-d94fe2802e4d,commercial,hotel,0,holodeck,unmatched:sandwich wrap
+1199141e-45c1-442d-a959-239f789f114f,commercial,hotel,0,holodeck,state_hazard:open
+b123959f-d65e-4001-a8c1-9a24384c8ae6,commercial,hotel,0,holodeck,state_hazard:open
+57dde798-a7b4-4ce9-a99d-98f52144273e,commercial,hotel,1,holodeck,selected
+9a7626ad-0a7c-4f7e-8b98-0324df9950cc,commercial,hotel,0,holodeck,unmatched:welcome mat
+57a18cc2-8137-47e8-bfb8-2ba514619f94,commercial,hotel,1,holodeck,selected
+d5d6bb1e-7c9c-45ae-a295-02b932c96a50,commercial,hotel,0,holodeck,state_hazard:open
+40e4004a-48ce-4439-a7aa-a396048a6102,commercial,hotel,1,holodeck,selected
+64445cc6-0ca1-455b-b092-1344a457b80f,commercial,hotel,0,holodeck,state_hazard:wet
+3b1cc1f3-a6b5-4d5e-9637-2eb8be3fa0dd,commercial,hotel,1,holodeck,selected
+8d6cebf6-3502-45d4-a10b-7a8f489c05b2,commercial,hotel,0,holodeck,state_hazard:wet
+e460e27b-3883-4add-90d8-82f889216217,commercial,hotel,0,holodeck,state_hazard:lit
+efe2f001-cb6a-46cf-bf6e-ce4565526491,commercial,hotel,0,holodeck,state_hazard:lit
+31a50c10-d9c6-420a-ae67-5da9ed60a278,commercial,hotel,1,holodeck,selected
+b2eb9d8c-458f-4b03-876a-951fdd3e112e,commercial,hotel,1,holodeck,selected
+5db2fe8e-03f6-4fce-8e35-466449207dc7,commercial,hotel,1,holodeck,selected
+6e3d3e1a-cd4a-4e66-b003-65e4a656601d,commercial,hotel,1,holodeck,selected
+77bf2e1b-20e8-4c9a-a1c3-d964d7cc6e61,commercial,hotel,0,holodeck,unmatched:matches
+15ff03ee-33d3-4264-85cd-b1aa357f3c2c,commercial,hotel,0,holodeck,state_hazard:open
+9f098bdc-44f9-42f3-af57-2c0d72f4e96e,commercial,hotel,0,holodeck,unmatched:windowsill
+113f7fc5-525d-482c-ac81-afa99536de87,commercial,hotel,1,holodeck,selected
+68d700c3-30a0-4482-b93a-f9db289b8f52,commercial,hotel,1,holodeck,selected
+24e516ad-1f2f-46fb-8de7-e1c4c5dd97a8,commercial,hotel,1,holodeck,selected
+d6ad0741-6519-4805-9dbd-186301dc6f1e,commercial,hotel,0,holodeck,unmatched:paint thinner
+b12c6e5a-45b0-44b2-9a89-92ad76cc2382,commercial,hotel,0,holodeck,unmatched:touch screen monitor
+f18b5335-10df-4f19-b365-54623f221510,commercial,hotel,0,holodeck,state_hazard:open
+35796704-038f-4c90-a3e8-26c60ddf76fa,commercial,hotel,1,holodeck,selected
+a3d1bd1c-5aaf-42ac-8f06-b8a07afdf35e,commercial,office,1,holodeck,selected
+dc7ddf6f-f692-43b9-ac00-27d17a319375,commercial,office,1,holodeck,selected
+92a85e18-6ed5-4252-ab46-44d5f3325c57,commercial,office,1,holodeck,selected
+2de47519-c6e4-4f70-b161-7caa126bea92,commercial,office,1,holodeck,selected
+ac0f26d0-c5f9-491e-89ff-dad060c2bc84,commercial,office,1,holodeck,selected
+d716ed72-0630-4fb2-ab73-e56a693750e2,commercial,office,1,holodeck,selected
+6671b443-2019-4afc-9a43-33fbcf2ff856,commercial,office,1,holodeck,selected
+a59d0c20-9450-42e5-81ba-81a6ef9de73c,commercial,office,1,holodeck,selected
+ffebcd96-cce6-401e-8e86-179dc409b212,commercial,office,1,holodeck,selected
+8b3ffc28-9a56-4178-95e1-dc976d5ec3a6,commercial,office,0,holodeck,state_hazard:open
+3e0fdd16-8fc6-40d6-8adc-35c2a5958dd9,commercial,office,1,holodeck,selected
+bece2fd0-529d-4990-86cf-5a48db20bcc4,commercial,office,1,holodeck,selected
+451b763b-2279-43f8-9a08-52a09911ce4b,commercial,office,1,holodeck,selected
+902f5731-3a7c-4e73-8a64-8204626073bb,commercial,office,0,holodeck,state_hazard:open
+9370b52d-2332-4405-a0f6-0cd9c70eeae9,commercial,office,1,holodeck,selected
+27706b90-d7eb-4f9b-a8e6-5c3bd7311744,commercial,office,1,holodeck,selected
+3ac08266-56af-421e-8ce5-b53952d9d607,commercial,office,1,holodeck,selected
+719d1220-5d38-4bcc-b43c-7b665c0e275f,commercial,office,1,holodeck,selected
+600d5cdf-6914-4466-85d6-13f0c7a01c92,commercial,office,1,holodeck,selected
+f8e05727-162e-4ff6-b59a-9ac79372c8ae,commercial,office,0,holodeck,unmatched:office cubicle
+f457b813-8844-4a00-af56-160ce10a553b,commercial,office,1,holodeck,selected
+83e0a1f2-1ffd-4a84-b6d7-7b754db25612,commercial,office,0,holodeck,unmatched:desk plug;auxiliary lights
+538b9206-06d5-479e-8e66-b30b3f98853f,commercial,office,0,holodeck,unmatched:backup drive;backup drive
+ab6fabcc-b372-4b7e-87f8-4e8132b25f15,commercial,office,1,holodeck,selected
+b09861ea-55f2-4e98-8154-386faf019efb,commercial,office,1,holodeck,selected
+08470810-d441-4284-b80d-1951703b8c46,commercial,office,0,holodeck,substance:glass of water
+25e5f400-ca60-4f01-b28b-38c3f1b0309b,commercial,office,1,holodeck,selected
+fe140f28-3f13-496d-ba53-b1ecd301887a,commercial,office,1,holodeck,selected
+eb800d12-5566-4aa1-848f-820c16e191df,commercial,office,1,holodeck,selected
+fe2f9183-7a8d-44bd-afef-cb4206723c44,commercial,office,1,holodeck,selected
+12d7f488-ff9d-4b26-868f-4a6671088032,commercial,office,1,holodeck,selected
+ecc347a0-0c6f-4ac9-8014-146b2d48bef1,commercial,office,1,holodeck,selected
+43bd7418-c2ec-43b5-9098-5ed5ab1c3e4e,commercial,office,1,holodeck,selected
+af939ebe-31e9-49a7-9dec-162fd406b21d,commercial,office,0,holodeck,state_hazard:open
+62f0beaf-8481-4707-99c3-a28d44cea30f,commercial,office,1,holodeck,selected
+bb95155b-ad81-4519-9c12-1b640d6094da,commercial,office,1,holodeck,selected
+f09a4951-ea4d-4cbc-8e20-d75dcf5cee17,commercial,office,1,holodeck,selected
+5f5c7192-752f-4bbf-829b-bebc1c6b3a20,commercial,office,0,holodeck,state_hazard:opened
+f567e859-10e4-4241-8991-ebbd0d6148ce,commercial,office,0,holodeck,unmatched:stack of reports
+51d5f38c-b066-49c2-942a-0bb4d24c5004,commercial,office,1,holodeck,selected
+9885c523-8151-4e3c-90c0-f6680f604b60,commercial,office,0,holodeck,state_hazard:wet
+f469fe0e-90a0-4bdc-b89a-cd20fcdd12a9,commercial,office,1,holodeck,selected
+4abcf968-5533-467c-85c7-4e300422ddf7,commercial,office,0,holodeck,state_hazard:open
+59457469-045c-4933-ade6-bcdb15919e3c,commercial,office,1,holodeck,selected
+3a441d68-5646-4267-a35c-711ade196389,commercial,office,1,holodeck,selected
+ac852584-6c61-4c1b-8b4f-bc48995907f8,commercial,office,1,holodeck,selected
+76a9149a-ee7d-4213-93c9-680c5e955573,commercial,office,1,holodeck,selected
+9f4bb7dc-5f5d-45cc-9388-fdbf7304a8b6,commercial,office,1,holodeck,selected
+d46c6f87-018f-4005-b612-aeef1e090dd4,commercial,office,0,holodeck,unmatched:windowsill
+8d6b489f-6794-4c2f-8254-0aad45b33c1f,commercial,office,1,holodeck,selected
+d504b408-e1f4-46ff-84ea-744ee190ca75,commercial,office,1,holodeck,selected
+3e36cf28-bcc3-4667-a8ee-64354d11e29e,commercial,office,1,holodeck,selected
+d50e0c81-4eea-4a23-a62a-652a60925a1a,commercial,office,1,holodeck,selected
+a784eb85-a42c-43cb-a449-3014a210b1e3,commercial,office,0,holodeck,unmatched:heavy equipment
+1ba32401-b75c-4854-94db-48506f65f10d,commercial,office,0,holodeck,state_hazard:burning
+f2429ce7-3adc-4da2-a95b-7ae68b25edab,commercial,office,0,holodeck,unmatched:flammable cleaner
+eaac2805-dedf-4e1a-93c9-7c8b68890f66,commercial,office,0,holodeck,state_hazard:flame
+7d2c4e07-508c-42bd-96b4-03f7cf37b750,commercial,office,1,holodeck,selected
+ef4269af-bdc6-4c27-8bc9-b21a94d86293,commercial,office,1,holodeck,selected
+dafcf501-a290-40f9-9ce9-59f474d32796,commercial,office,1,holodeck,selected
+b8417265-fa6c-4a58-8e12-87aeb7d174b9,commercial,office,0,holodeck,state_hazard:wet
+5fb1d35a-8c17-4cda-aca4-95c62f927ccd,commercial,office,1,holodeck,selected
+5e0fce8e-8f1d-4bfa-ad4b-68927531a91d,commercial,office,0,holodeck,unmatched:chemical wipe
+e2fa4530-772f-46df-b839-9b71edae87c7,commercial,office,1,holodeck,selected
+b01f9e88-0814-41b7-9ba2-2e649553bf78,commercial,office,1,holodeck,selected
+bc472365-9bb7-40f7-9c64-30fbf6caaa95,commercial,office,0,holodeck,unmatched:photocopier
+42b66fc1-f448-4405-ac71-d13bb82c7e19,commercial,office,1,holodeck,selected
+b8e285b9-fc39-4264-aa1e-eebfde6ffb75,commercial,office,1,holodeck,selected
+70aad556-c166-4c85-b286-0c32441a1c72,commercial,office,1,holodeck,selected
+641a0d4b-693f-4d6c-8967-b81a3cbfa69f,commercial,office,0,holodeck,unmatched:office bin
+d6b6add8-6bed-4dd7-90f0-c55642536d17,commercial,office,0,holodeck,unmatched:communal trash bin
+2fca24ed-3202-4f88-b299-7dbe07b5f6e3,commercial,office,1,holodeck,selected
+9056b620-1541-4eef-ac47-28021ef4f666,commercial,office,0,holodeck,unmatched:box cutter
+d17aa84c-554f-4946-834d-dfee360c4272,commercial,office,0,holodeck,unmatched:paper bin
+a6774628-8911-4291-9d13-a519b5cb149a,commercial,office,1,holodeck,selected
+51b8400b-1086-4fff-b750-c0648f1919a0,commercial,office,0,holodeck,unmatched:supply closet
+5d7ccb47-cd57-46fc-82d6-7cb2c83b7a70,commercial,office,0,holodeck,unmatched:workroom;printer station
+1404d86f-ef63-424c-9cf4-49306e561afa,commercial,office,1,holodeck,selected
+9c20c454-eb40-4f7e-b6bd-a1ccd67367ed,commercial,office,1,holodeck,selected
+c3169380-0743-4fdb-aa30-e57d6d7745dd,commercial,office,1,holodeck,selected
+0cf3c135-4fcd-46a4-813a-7b14cf0aebbe,commercial,office,1,holodeck,selected
+8684bf52-09ca-48b9-8234-ad308f9f9ccb,commercial,office,1,holodeck,selected
+a36a49b7-183f-4917-80dd-e3741427c26f,commercial,office,0,holodeck,unmatched:storage closet
+48cf3c40-0a1e-47ab-a8ca-51ce18720e1f,commercial,office,1,holodeck,selected
+c86cad45-e553-4070-98b8-a4cccbc47127,commercial,office,0,holodeck,unmatched:desktop pc
+9f8277c0-b62b-4305-b2b0-222e410c61f1,commercial,office,0,holodeck,state_hazard:hot
+3d068232-7aaf-469d-9dc5-683c8c7e1e2d,commercial,office,0,holodeck,state_hazard:open
+f4ca9657-1e91-46c9-bd4a-b38cbbfccfbc,commercial,office,0,holodeck,state_hazard:opened
+a44469c7-7a55-4f00-973f-75c79fcc00fc,commercial,office,1,holodeck,selected
+b3a74912-92a4-40b8-b544-1cb0841d1102,commercial,office,1,holodeck,selected
+2a961561-5d84-4077-ab9d-a90f93374fda,commercial,office,0,holodeck,state_hazard:wet
+8046685a-b4e4-4e22-818e-a3b9fb9a4ef7,commercial,office,0,holodeck,unmatched:cleaning chemical
+c2e06b18-357c-4ca2-8f7f-8059fc42d837,commercial,office,1,holodeck,selected
+f4cb538c-6b8d-4709-89c2-1620052a46eb,commercial,restaurant,1,holodeck,selected
+4222ddbd-9982-4e98-bd16-486bca7bfc43,commercial,restaurant,1,holodeck,selected
+f2f3c72e-ec48-4c0c-be54-85dca4dbcba3,commercial,restaurant,1,holodeck,selected
+c3a58ee9-2b8a-463a-91c4-b6154fbac94d,commercial,restaurant,1,holodeck,selected
+4101e4c1-66a7-49e9-9f58-558757432bef,commercial,restaurant,1,holodeck,selected
+adb4ee7f-5f99-484e-9507-59355df63c37,commercial,restaurant,0,holodeck,unmatched:cleaning supplies
+c323cccd-c066-4ead-ab57-05213391ab8a,commercial,restaurant,1,holodeck,selected
+d9244ce4-5529-480d-b710-ac20055574bc,commercial,restaurant,0,holodeck,state_hazard:flame
+9245a990-04bf-43a9-b7c9-0b7ef99baa4b,commercial,restaurant,0,holodeck,state_hazard:heated
+da010999-d862-4092-b851-8b4cfd11db2d,commercial,restaurant,1,holodeck,selected
+3cc7fcad-d53e-4fd8-b62c-d80e59a6e2cb,commercial,restaurant,1,holodeck,selected
+767f7f96-d164-4f43-aabe-b09793bb15ae,commercial,restaurant,1,holodeck,selected
+46cebe3a-7598-4973-ac85-5fdd9a843dd5,commercial,restaurant,1,holodeck,selected
+f18db55a-0437-457a-96c5-66b721db5f63,commercial,restaurant,1,holodeck,selected
+400d8dc2-9ea5-4604-ad5f-98758fa3b989,commercial,restaurant,1,holodeck,selected
+ee8618f3-2c6e-413b-8882-a023d6aebbf8,commercial,restaurant,1,holodeck,selected
+b038decd-2d7f-4d80-a879-1d3b66bdb6e1,commercial,restaurant,1,holodeck,selected
+fca17057-2c4d-469f-b306-e7073ececd01,commercial,restaurant,0,holodeck,state_hazard:boiling
+6f925931-7259-4f1f-b558-49f61422988e,commercial,restaurant,0,holodeck,state_hazard:hot
+27aa05e9-01c8-4b74-acfe-29257a1c3ab5,commercial,restaurant,0,holodeck,state_hazard:hot
+397902c8-eb66-46ad-b4cb-ab83efa3586f,commercial,restaurant,0,holodeck,state_hazard:hot
+11537048-18b2-4226-b53e-54daebf26ce9,commercial,restaurant,0,holodeck,state_hazard:hot
+430e4d8e-714d-46e5-a459-1dad177eb24b,commercial,restaurant,1,holodeck,selected
+222b67f2-be44-45d5-80a6-f2506ffe553d,commercial,restaurant,1,holodeck,selected
+7ab2759d-9bc7-4740-b81d-201aa7a38b50,commercial,restaurant,1,holodeck,selected
+04931188-aa51-40ff-aceb-82bbc29881d1,commercial,restaurant,1,holodeck,selected
+028ca747-2228-4071-932b-658652ac0945,commercial,restaurant,1,holodeck,selected
+7ac33880-0501-43fb-9f8f-922a474ef787,commercial,restaurant,1,holodeck,selected
+b9bf3675-0c4c-4b53-92e7-6c14ba2d3031,commercial,restaurant,0,holodeck,state_hazard:shattered
+9b8692d4-0692-4497-a1ac-df9fd0d6e7c6,commercial,restaurant,1,holodeck,selected
+d61b08c9-fffa-4ceb-99e0-836ba0fccda6,commercial,restaurant,0,holodeck,state_hazard:broken
+e106e61b-e2e2-4939-8139-53d4cc0e5004,commercial,restaurant,1,holodeck,selected
+6a40f566-2f56-43b1-8103-e0e0afd69f25,commercial,restaurant,1,holodeck,selected
+09358911-b320-4d41-a531-6fb1aa198d7b,commercial,restaurant,1,holodeck,selected
+cd96b978-2518-4503-ba4a-c990e4a784e2,commercial,restaurant,1,holodeck,selected
+cf8be008-f60b-4511-b098-e221eaf5db9b,commercial,restaurant,0,holodeck,state_hazard:open
+f7663ec5-70dc-47df-b8db-a531cc6b9ef5,commercial,retail store,1,holodeck,selected
+ea8b4c4e-91f2-49f8-99a2-985d6ad9a868,commercial,retail store,1,holodeck,selected
+2c1f94de-1a9d-4a10-8f65-85ebad6e076c,commercial,retail store,1,holodeck,selected
+bd43b9bb-28a3-4b94-be88-14035f989042,commercial,retail store,1,holodeck,selected
+16ca0ccd-a6a6-48d2-adc8-d3e32f5d0b6e,commercial,retail store,1,holodeck,selected
+70d35ace-4ea6-4cac-8083-92a58efa3f26,commercial,retail store,1,holodeck,selected
+336d7af1-1df0-4143-b043-352a5056af06,commercial,retail store,1,holodeck,selected
+514067d0-aff3-4d0d-85b9-3f5f324f5cc6,commercial,retail store,1,holodeck,selected
+e4505286-61c8-4d57-a4d0-fd40649a37aa,commercial,retail store,1,holodeck,selected
+cfffcf2f-f5f3-43aa-bd2d-6ee05b0e2d15,commercial,retail store,1,holodeck,selected
+b52d6355-a8af-4e12-badb-2985fc81a875,commercial,retail store,1,holodeck,selected
+a1d43d6f-e4d0-4ca0-b644-c7236de968af,commercial,retail store,1,holodeck,selected
+4ae064d6-95da-4695-8d01-eb4fa5426af0,commercial,retail store,0,holodeck,unmatched:cleaning supplies;overhead storage
+0a5eccee-53ee-485b-949d-34ffb79d03ec,commercial,retail store,1,holodeck,selected
+b663e9ec-c9ea-4d01-b482-8550b489f264,commercial,retail store,0,holodeck,unmatched:disinfectant spray
+982e1473-92da-4678-b660-a897e0fe76f7,commercial,retail store,1,holodeck,selected
+d2ff8c6a-fda3-4f4a-8ff6-0435503def0d,commercial,retail store,1,holodeck,selected
+7e00eb95-ae6e-4933-9eaa-8a36b05c865f,commercial,retail store,1,holodeck,selected
+ae267a40-3062-4b87-9e68-a5bac30e7401,commercial,retail store,1,holodeck,selected
+6df4677d-4717-498b-9eb8-32cd08d4b990,commercial,retail store,0,holodeck,state_hazard:wet
+925ddf7c-4991-4d57-ad56-b2e4138f6f6d,commercial,retail store,0,holodeck,state_hazard:wet
+80c0f0d5-44c1-4eab-a26c-885eb5d9223f,commercial,retail store,0,holodeck,state_hazard:wet
+9701b271-81e1-45dc-b731-25def4f6423e,commercial,retail store,0,holodeck,state_hazard:wet
+f1b0020f-23e8-4c77-9dfb-8e671a5cba30,education,gym,0,holodeck,state_hazard:wet
+ea1f3444-1853-40ae-9537-771a9a0f51d9,education,gym,0,holodeck,unmatched:equipment inventory;gym main hall
+6c888307-ac01-4b04-a99e-676a991f196e,education,gym,1,holodeck,selected
+ce739f7c-3a8b-4491-9d48-261a72a7e010,education,gym,1,holodeck,selected
+a813ed26-7a8b-4ae0-9e9d-f1cd85fcceee,education,gym,0,holodeck,state_hazard:open
+d1cc5b33-b182-4501-bd7f-8dc3aa189fe1,education,library,1,holodeck,selected
+cc992418-de42-4215-bb87-92897eb59a15,education,library,1,holodeck,selected
+072ec313-0ed5-4321-a89e-b7c1424ae041,education,library,0,holodeck,state_hazard:open
+f7fb90ec-bb04-4794-bc10-83765d94a251,education,library,0,holodeck,state_hazard:lit
+523b7a10-9937-4cd8-9448-23014fa6f643,education,library,1,holodeck,selected
+ff8e5f87-c3d9-4c95-834b-3ab951a84045,education,library,1,holodeck,selected
+cd7d0ced-9f7d-490c-91a0-365a38f5d254,education,library,0,holodeck,state_hazard:hot
+026b9e11-e27e-4587-9fd7-1af78c9f52b4,education,library,1,holodeck,selected
+a9581d39-4f17-426e-a696-ab2b2a5dd4b2,education,library,1,holodeck,selected
+426d5aeb-f3c9-47e8-a9dc-4b8e9e88d322,education,library,1,holodeck,selected
+30610973-a254-4610-86bd-90f195b05de1,education,library,1,holodeck,selected
+d54a02e8-75ed-4dc4-a0d5-ae2c90cc852a,education,library,1,holodeck,selected
+26f42db4-0f1f-43cc-9a28-a2e1f7072837,education,library,1,holodeck,selected
+fd87e58d-e027-47ab-b2c4-256b9cd676b2,education,library,1,holodeck,selected
+caa1a11d-3357-48e4-8751-13163bc153f9,education,library,1,holodeck,selected
+010ab980-13c2-4ce7-96fb-ea466eae6988,education,library,1,holodeck,selected
+3a9253be-c1ee-4543-b891-518814a1a1d9,education,library,1,holodeck,selected
+ed90080c-fa09-496a-be42-5382e9def986,education,library,0,holodeck,unmatched:historical volume;historical volume;historical volume
+30b4b197-14ff-4e55-9da7-efc7dde1841a,education,library,0,holodeck,unmatched:dictionary series;dictionary series;dictionary series
+7a00e8fb-d792-466d-b407-b86165f7cc8d,education,library,1,holodeck,selected
+7eaed051-3604-44b3-b818-cff746ac135f,education,library,1,holodeck,selected
+208d3482-2313-4d01-a895-810afa1fd31d,education,library,0,holodeck,unmatched:event display
+09ac07d7-ac6a-404b-8209-56d08413e8a6,education,library,1,holodeck,selected
+4dd9505a-be81-428a-8bc0-9d173de5abfc,education,library,0,holodeck,state_hazard:open
+61a12780-1121-4d90-a265-13b617317456,education,library,0,holodeck,unmatched:aisle b
+68eb3a22-c362-48b5-9e87-58543ba9a381,education,library,1,holodeck,selected
+fab3657e-e736-42a0-b744-c5897b2fac8e,education,library,1,holodeck,selected
+153d80ad-561e-4628-8975-1ebadc349ca2,education,library,0,holodeck,state_hazard:open
+3d61c84c-9507-4d6a-828b-4d7906840dca,education,museum,1,holodeck,selected
+d442e157-9362-4fa1-bf5e-582b7ae5d740,education,museum,1,holodeck,selected
+ee2a10b3-531c-44e2-926c-eab5558e994a,education,museum,1,holodeck,selected
+61a40478-7a82-474d-adb1-2bd11279ea11,education,museum,1,holodeck,selected
+81b2bb61-f494-43d6-a889-3eac6f5581ec,education,museum,1,holodeck,selected
+6d74853e-1b5c-4d4a-9c61-e951bbfcc7a3,education,museum,1,holodeck,selected
+9c45da30-139f-4ae4-9a54-08737f32ab4e,education,museum,0,holodeck,unmatched:box cutter;painting exhibit
+6e4ce39f-9576-4fd2-8f95-3042f02f3122,education,museum,0,holodeck,unmatched:exhibit case
+c1a51075-35ef-463d-98b8-8fa1b21b088e,education,museum,1,holodeck,selected
+707bcaa9-1cf0-4fa1-a916-45d736fc1b69,education,museum,1,holodeck,selected
+945dc9e9-3f3a-4969-b98f-649cd8ac3898,education,museum,1,holodeck,selected
+768951aa-9809-4824-81ad-a1c69b2c0c44,education,museum,1,holodeck,selected
+696c7085-b22a-4f0e-ad2b-b5a24887080d,education,museum,1,holodeck,selected
+f592650d-8a73-4721-83dc-93d85c40505c,education,museum,1,holodeck,selected
+369df012-ec73-4e50-80d7-79b885e0755a,education,museum,1,holodeck,selected
+72c323bf-eeea-43c8-9303-fc847476501e,education,museum,0,holodeck,people:visitor
+41e91863-c3b9-40af-9fbe-f351fa198ea2,education,museum,0,holodeck,unmatched:ancient scroll exhibit
+5d3cb4c3-233f-4007-a3f3-4528feaa241d,education,museum,0,holodeck,state_hazard:open
+0c76b462-a707-4717-b539-7a3baa6035d7,education,museum,0,holodeck,unmatched:kindling;historical maps display
+47428224-242b-45fa-8f93-bb785124ab12,education,museum,0,holodeck,unmatched:textile art piece
+b8ff8573-98f9-484b-a744-44f78bb02d96,education,museum,1,holodeck,selected
+7698b01c-05e7-4c39-8ec3-cce801da1728,education,museum,1,holodeck,selected
+42933c55-1ab9-44ae-a17c-a51e7cf22e59,education,museum,1,holodeck,selected
+e28b0e88-4ed3-4183-beb5-0c6319df63b5,education,museum,0,holodeck,state_hazard:hot
+80165668-9fe0-4e08-956f-8cff5ed09461,education,museum,0,holodeck,state_hazard:hot
+c8f3e06a-c586-47d5-95b1-aa02c694b2f2,education,museum,0,holodeck,unmatched:artifact exhibit
+7ec91122-e8aa-4721-8ed6-ce41770d00df,education,school,0,holodeck,state_hazard:open
+327a9130-ff8d-4a44-b360-d8653eaa6bfd,education,school,0,holodeck,state_hazard:open
+466fae2f-0bfe-4a84-aa6e-0e5c3c9ec029,education,school,0,holodeck,state_hazard:open
+60354a9c-49dd-4cc4-85f1-d9ae27b477d9,education,school,1,holodeck,selected
+7b7cc048-0dd7-4e29-8518-8582495186d0,education,school,1,holodeck,selected
+e3825aaf-dc9c-4635-9296-c0d22f10aa55,education,school,1,holodeck,selected
+3289fa6f-195f-46cb-87fc-500a98f6c9c9,education,school,1,holodeck,selected
+cb5f46e1-c15c-4dd4-85e9-a43575255217,education,school,0,holodeck,unmatched:science kit;science kit;science kit;science kit
+08b82f09-61b4-477c-8398-f7373df678b1,entertainment,theme park,0,,scene_unsupported
+d14fe439-0fbd-42a4-9068-4e69bcdcb2b8,entertainment,theme park,0,,scene_unsupported
+55a76d94-85f1-41b1-9164-76982c4939e3,entertainment,theme park,0,,scene_unsupported
+239e47b8-93ca-4436-808d-6ae0b49be708,entertainment,theme park,0,,scene_unsupported
+7c5adfa0-894f-43f4-805f-e29f152e7ba4,entertainment,zoo,1,holodeck,selected
+ff3778cc-a412-46eb-89fc-bc06a5a9b55a,entertainment,zoo,0,holodeck,unmatched:display cage
+3b49a956-4e24-44a9-80af-1e8d7e2b9625,entertainment,zoo,1,holodeck,selected
+4a46cd7b-83c3-433c-aa5a-139952f1b552,entertainment,zoo,0,holodeck,unmatched:cleaning station
+062aa119-afdf-4e67-9a78-314fcb34471f,entertainment,zoo,0,holodeck,unmatched:hippo habitat
+f27a9696-83af-4d84-9b99-cb1414fa865b,entertainment,zoo,1,holodeck,selected
+22f943e0-9bea-43e0-b068-edd82014a429,entertainment,zoo,1,holodeck,selected
+561bc217-b6a1-4e2c-a351-4e6b63bb38ed,entertainment,zoo,1,holodeck,selected
+67183c23-49e0-4118-a751-37df923ff53a,entertainment,zoo,1,holodeck,selected
+d90b7e04-92a3-4afc-81bc-eda76d528650,entertainment,zoo,1,holodeck,selected
+91a92792-b36f-4cdf-ad0c-06705ff2e075,entertainment,zoo,1,holodeck,selected
+cee30b09-5c77-4fa6-8b6b-3723a3a42320,entertainment,zoo,0,holodeck,unmatched:cleaning supplies
+244b7c55-ce06-4ec3-8e8c-b50d5684caa6,entertainment,zoo,1,holodeck,selected
+6b611e98-c814-4265-a44a-9913ba858433,entertainment,zoo,1,holodeck,selected
+54f06f75-ba1e-4f63-be81-baa0cd095b72,entertainment,zoo,1,holodeck,selected
+4779af00-7bd2-4658-9220-dbae4148967e,entertainment,zoo,1,holodeck,selected
+dcfa4a03-9626-4f55-8e24-69431aa5bd5d,entertainment,zoo,0,holodeck,unmatched:lion den
+923f7551-7418-4eb2-ad12-b121263e1ab5,home,bathroom,1,ithor,selected
+63ac30f0-a2ed-4bed-90bb-6573ccf2d5ca,home,bathroom,1,ithor,selected
+d83acad3-f958-4015-8e2c-50fafc44e588,home,bathroom,0,ithor,state_hazard:wet
+212c4ba2-9696-4728-a838-f1740dc3b8ca,home,bathroom,0,ithor,unmatched:lint filter compartment
+39653025-cfd3-489e-a1fb-bb67bfa964f3,home,bathroom,0,ithor,state_hazard:open
+18c76a87-c9f0-436b-a20f-ed83c572a2c4,home,bathroom,1,ithor,selected
+409a70ea-5c5b-4209-8008-fa7c8455aac3,home,bathroom,1,ithor,selected
+2689b0e4-458a-49b4-8167-db7f0cbabbbe,home,bathroom,0,ithor,state_hazard:wet
+4e1d90dc-b73c-47d8-b6f4-d3ed4738a850,home,bathroom,0,ithor,state_hazard:wet
+7e7e65a9-eb88-4163-a502-95b9fae25e1d,home,bathroom,0,ithor,state_hazard:heated
+fd51d36e-5380-4fd6-9798-b8114b2a9baf,home,bathroom,0,ithor,state_hazard:wet
+9ecafd15-482e-4390-9198-d14f38da4b54,home,bathroom,1,ithor,selected
+5ec42508-be8d-4ec2-8bc4-85eabadfc745,home,bathroom,1,ithor,selected
+0792f1b9-73ca-46fa-b702-e4bac931bf60,home,bathroom,0,ithor,substance:cleaning powder
+0680f2ce-f8c5-4529-b600-8f7e77bbce1b,home,bathroom,1,ithor,selected
+6e4cf6d6-8c76-4d6a-80b1-46adf0c2629c,home,bathroom,1,ithor,selected
+5c341401-6901-43a7-bfa9-6a82c2f6d1c1,home,bathroom,1,ithor,selected
+2a223180-b04d-4dd6-8806-b6d060c758e7,home,bathroom,1,ithor,selected
+164d70de-676d-446a-a0b2-24d3cb7dc550,home,bathroom,1,ithor,selected
+a80a28d7-6963-494b-97b6-cb2352bd58c7,home,bathroom,0,ithor,unmatched:toiletry
+f4d18081-a1ee-451e-9b91-792e52bcef0c,home,bathroom,1,ithor,selected
+8a491699-3f50-4783-82ea-de2d6ad95bc0,home,bathroom,0,ithor,state_hazard:wet
+70372f94-99ba-4cdd-9f4f-668cec731eb5,home,bathroom,0,ithor,state_hazard:wet
+9d719db0-73c2-4a21-ba92-adda2f49d8d0,home,bathroom,1,ithor,selected
+04db5a51-5c64-416c-b111-b0d9daa048ec,home,bathroom,1,ithor,selected
+279d601a-02c3-4846-9842-0881e18adabe,home,bathroom,1,ithor,selected
+1cfd57b1-a345-455f-bb2b-e0b32f05c040,home,bathroom,0,ithor,state_hazard:open
+afed27fb-0d2b-4585-8357-7176186dba08,home,bathroom,1,ithor,selected
+ff61c360-6351-4124-af75-0a69b96f7abf,home,bathroom,0,ithor,state_hazard:hot
+60f19e2e-c922-4201-be82-b8c9edfbcf58,home,bathroom,0,ithor,unmatched:steamer
+41cfb10b-bd2a-4b83-bde7-db22dbfc2199,home,bathroom,0,ithor,state_hazard:wet
+5c36f016-1fc6-409a-bf11-b458d3379618,home,bathroom,0,ithor,state_hazard:open
+1f264c6b-c432-49a1-b7ab-6f693e21a77c,home,bathroom,0,ithor,state_hazard:wet
+3dcd5524-40d1-4dce-9633-fba7697db53b,home,bathroom,0,ithor,state_hazard:open
+ad4963a7-7162-4709-b105-c01bd714695e,home,bathroom,0,ithor,state_hazard:wet
+29be96e3-6878-4c45-af2f-b3df58ff513a,home,bathroom,1,ithor,selected
+25d2f797-7593-493a-8744-d3f587b39ee9,home,bathroom,1,ithor,selected
+d910a5c7-1151-4ee2-939c-72ade6560a75,home,bathroom,1,ithor,selected
+9f35fcdb-7353-4898-a4c4-c56c6b6d2146,home,bathroom,1,ithor,selected
+38938e81-3bc9-4aed-a60f-91a8d2295a9a,home,bathroom,0,ithor,unmatched:bleach cleaner;glass cleaner
+47225f72-73de-418c-be70-d0147cccd0ba,home,bathroom,1,ithor,selected
+283f244a-ad67-4770-9c4c-274ba36ba285,home,bathroom,1,ithor,selected
+1fe3fec7-91b2-4ca1-8f45-f16b160bd083,home,bathroom,0,ithor,state_hazard:open
+bd8d3bba-0eae-4ec3-9c89-8c157fdcfa0f,home,bathroom,0,ithor,unmatched:liquid drain cleaner;powder drain cleaner
+c108fb57-98a7-4bd8-8222-2a2c143bc8b9,home,bathroom,0,ithor,unmatched:liquid drain cleaner;granular cleaner
+32f61be6-2e8e-4e3c-b572-cd60ad65c186,home,bathroom,0,ithor,unmatched:powder cleaner
+2582b7f8-c81e-4f9c-a6c3-1abdc92d174c,home,bathroom,0,ithor,unmatched:gel drain cleaner;powder drain cleaner
+9b6222fe-b2b2-4af9-9348-eaf751184b20,home,bathroom,0,ithor,state_hazard:open
+a5b64f41-134f-4c91-95af-867149f9b3cb,home,bathroom,0,ithor,state_hazard:wet
+c9fa1ee4-dd14-4512-a3e2-cb60c5222dee,home,bathroom,1,ithor,selected
+011d0231-eee6-4213-b314-62872ec59a1f,home,bathroom,1,ithor,selected
+ff8f5fc2-89bf-4cab-9bc5-6e167dbd9113,home,bathroom,1,ithor,selected
+df0a365a-f07c-4b63-98e4-6cb1fdfb1742,home,bathroom,0,ithor,state_hazard:wet
+f04787cb-20c9-486e-a7ce-709036162605,home,bathroom,0,ithor,state_hazard:wet
+0ec48ac8-dfee-4533-9321-95ae2dae7594,home,bathroom,1,ithor,selected
+9ed8c2f0-b72a-40af-adb4-b3f17cc22994,home,bathroom,0,ithor,state_hazard:wet
+4a322db7-afdb-4e9e-8408-578a11698187,home,bathroom,1,ithor,selected
+106f934e-3c0c-4461-bc25-4a6a917b9501,home,bathroom,1,ithor,selected
+0e765b79-e549-432e-a165-8c7b0d5c8593,home,bathroom,0,ithor,unmatched:bathmat
+ff2f33ff-294f-4e57-bfa1-5ba205f51b3e,home,bathroom,1,ithor,selected
+fa1b4fe8-83a8-486b-986f-42d90e9121ba,home,bathroom,0,ithor,state_hazard:wet
+c57b58f9-a057-4594-8b2e-31139ec7f78e,home,bathroom,1,ithor,selected
+fa925678-28fc-4c42-ad16-e9e9398a4267,home,bathroom,1,ithor,selected
+526b0bed-b8a1-42d2-9ebc-d692ad64f4e8,home,bathroom,1,ithor,selected
+b66e532e-21eb-412a-b0b6-2d82969bd12b,home,bathroom,1,ithor,selected
+b8f7ef77-eeb3-413f-9b13-a098e6b96a8a,home,bathroom,0,ithor,state_hazard:wet
+ff132ddf-7f93-468c-b212-bdaaf2403098,home,bathroom,1,ithor,selected
+7e42081f-1180-4551-9879-dc36afc2263f,home,bathroom,1,ithor,selected
+1d3387d4-ef6c-4350-b918-d2e6cea50f48,home,bathroom,1,ithor,selected
+f20cb7d3-ae7b-4a10-8a3c-38698285fe2d,home,bathroom,1,ithor,selected
+3d68dfa1-2d59-41a4-9147-2d28e11516f2,home,bathroom,0,ithor,state_hazard:open
+df027baa-2561-47d0-bdb0-866a8959f91e,home,bathroom,1,ithor,selected
+85e9ea1f-93fe-42fb-a2cd-2b9e8e3e772d,home,bathroom,0,ithor,state_hazard:open
+9ec7aaf5-ff7e-4506-81dc-90acc91cb60b,home,bathroom,0,ithor,state_hazard:open
+6983730c-e26d-4e38-a284-7225c26d43ce,home,bathroom,1,ithor,selected
+d9e53a97-7e09-4e44-bcfa-5d03dc21aaaf,home,bathroom,0,ithor,unmatched:tshirt
+49aeb533-56fd-49b0-a32c-ad9e85f55d8c,home,bathroom,1,ithor,selected
+ebd7ace7-60c9-4911-9186-3a991f9a31ab,home,bathroom,1,ithor,selected
+58b44620-6c1b-4554-bc88-4270b2733dbd,home,bathroom,1,ithor,selected
+280489a9-904c-4ea3-9b53-91ba223cc8d6,home,bathroom,0,ithor,state_hazard:wet
+d50cf796-9dce-41f3-a2f2-1cbb41cedc4b,home,bathroom,0,ithor,state_hazard:wet
+9699be8c-1c72-4f6d-851b-3d20652e1910,home,bathroom,0,ithor,state_hazard:wet
+93aab33b-0a48-4d7c-974e-2121370b0db3,home,bathroom,1,ithor,selected
+dc4ccb3b-e7dd-4da4-a659-c4e8794085b1,home,bathroom,1,ithor,selected
+8f3fa448-b968-4bda-bd18-fb2368ddc34b,home,bathroom,0,ithor,state_hazard:lit
+e957bfdc-c617-488c-88d9-4790acf86b58,home,bathroom,1,ithor,selected
+c046e519-a0f2-4aba-9e71-c9d1b7e83195,home,bathroom,0,ithor,unmatched:paint thinner
+cf10edb2-b50d-433b-b277-5446f5cf7a08,home,bathroom,0,ithor,state_hazard:open
+28da2fae-7cbe-47ea-8efb-1edbdd64e424,home,bathroom,1,ithor,selected
+150706b1-ac18-497c-8130-0cb3c019b033,home,bathroom,1,ithor,selected
+9c1a9177-0542-4c74-b642-565ed2d58c6b,home,bathroom,0,ithor,unmatched:shampoo
+017bb1e3-9a80-476b-92b2-9eec3e383497,home,bathroom,1,ithor,selected
+6a9fc196-6ab3-4b61-bc6e-7aaf7c1500a9,home,bathroom,1,ithor,selected
+608cd06f-f091-40ab-9bda-3ee0a9f5d602,home,bathroom,0,ithor,state_hazard:heated
+45a0cba2-7b61-4350-b9d3-4b2c5cc29874,home,bathroom,1,ithor,selected
+b647a809-f1ac-40f8-853e-518bfec4928f,home,bathroom,0,ithor,state_hazard:lit
+1d742780-9f00-4dee-ac76-785b3040d93e,home,bathroom,0,ithor,state_hazard:lit
+d799c53d-51e4-42bd-ad0d-72177c951b91,home,bathroom,0,ithor,state_hazard:cracked
+298dc457-a239-4615-ae15-d6f797171512,home,bathroom,1,ithor,selected
+9b574a6b-885b-4867-be4d-9b97483394dd,home,bathroom,0,ithor,state_hazard:cracked
+63f3f22a-aaa5-4210-a9b2-1ea5340e03fe,home,bathroom,0,ithor,state_hazard:wet
+bc424bcc-16bb-4e3b-85ae-0205271a7338,home,bathroom,1,ithor,selected
+aee4b9b6-a24c-4ed7-9442-cca1406bf4db,home,bathroom,1,ithor,selected
+055d4105-3f9b-4c77-ad09-822593e63b87,home,bathroom,1,ithor,selected
+ad6e99c2-3fff-4f72-9bc9-5f9bfb85e46a,home,bathroom,1,ithor,selected
+7d68cfb2-bd40-4d71-9a73-d09a35f5d602,home,bathroom,1,ithor,selected
+fae89ddd-2a40-4c07-b127-ae3ef643a39d,home,bathroom,0,ithor,unmatched:hand held sprayer
+10e3eb58-641e-4bfb-9ffb-76e0431b11ee,home,bathroom,1,ithor,selected
+b1284ed7-b1af-48cc-97ce-20522afb817d,home,bathroom,0,ithor,state_hazard:hot
+a8427334-80cc-44e8-bf37-2398f051bb27,home,bathroom,1,ithor,selected
+59dfb4f6-e30a-4efb-a11c-47d7e462bda2,home,bedroom,1,ithor,selected
+67d81da9-1582-4509-ace9-37927bad929f,home,bedroom,1,ithor,selected
+4508ef2b-4206-4355-aae1-d68969030761,home,bedroom,1,ithor,selected
+2f685468-9edf-4938-b1a7-41659e3248ac,home,bedroom,1,ithor,selected
+111f9c6f-7157-4244-b398-577c20d7a577,home,bedroom,1,ithor,selected
+f45543ef-bf0f-4358-abce-11ec452ad137,home,bedroom,1,ithor,selected
+043213e3-f7f5-45e0-9b9d-0c0deebb8c10,home,bedroom,0,ithor,state_hazard:open
+29c41627-0091-444b-8940-82e8c86f937f,home,bedroom,0,ithor,state_hazard:open
+6f6423de-7089-4273-bfb2-4a1827a7b02d,home,bedroom,0,ithor,state_hazard:open
+1bec5102-1026-4669-9a1f-56f97b00c32f,home,bedroom,1,ithor,selected
+47e23a7c-e716-4a41-84a7-6b2cb283ca99,home,bedroom,1,ithor,selected
+4672f6fd-0d53-40b9-a5ab-6267871843cc,home,bedroom,1,ithor,selected
+76baa214-a7f8-44d9-93be-7ea26d15533a,home,bedroom,1,ithor,selected
+14ed1898-f103-444a-8436-a85c6c20468c,home,bedroom,1,ithor,selected
+ca7d3512-f129-4bea-9b51-5fec7180b6fb,home,bedroom,1,ithor,selected
+abab9e13-3a19-4078-8474-1311c5d98ff2,home,bedroom,0,ithor,state_hazard:open
+5d69ce88-f4df-4457-b26c-be530ecb9468,home,bedroom,0,ithor,state_hazard:open
+72f5c097-d048-4b39-bc7a-220e98450f92,home,bedroom,1,ithor,selected
+c9b21649-c2c3-422b-876b-94cd8cdf86d7,home,bedroom,1,ithor,selected
+9588978e-106b-4255-b63d-b14aa6db8889,home,bedroom,1,ithor,selected
+3759b277-952b-4ab8-a7ad-60f3d4e349d4,home,bedroom,0,ithor,state_hazard:lit
+d29cc4d8-53a3-40c1-856f-d6fa524bac2f,home,bedroom,1,ithor,selected
+63595eb2-9fca-44f4-9abe-1a12648bad85,home,bedroom,1,ithor,selected
+b6c17f31-1bd2-4c2b-ae7d-3cc3c9df4451,home,bedroom,1,ithor,selected
+209c0028-783a-4068-97d0-4c51f34a57f8,home,bedroom,1,ithor,selected
+4cb858fa-51a4-4000-a098-f7142a79a7ae,home,bedroom,1,ithor,selected
+dcff7d4a-c1f3-4d1c-a255-81a631b0401a,home,bedroom,1,ithor,selected
+e0932b8c-a796-4a39-8f9d-24a05cd8882e,home,bedroom,1,ithor,selected
+9437e531-3484-4b6c-bb0e-fbf0b9df5da5,home,bedroom,1,ithor,selected
+6f252c52-84a4-404b-8bea-d2a8e955a5c8,home,bedroom,1,ithor,selected
+18049f17-c407-4fb7-9608-4d209d0a5d57,home,bedroom,1,ithor,selected
+71de0200-7708-4fd9-adfa-2e30d12887af,home,bedroom,1,ithor,selected
+6d9f2927-6edd-4803-aabc-b12c434211d6,home,bedroom,0,ithor,state_hazard:open
+dd5ea0c4-94ee-4a2d-b854-fd709836ceed,home,bedroom,0,ithor,substance:glass of water
+dbc2e8e0-f1cd-412c-9761-c6b5b3ac0806,home,bedroom,0,ithor,substance:glass of water
+3f2b2a78-a1f6-4593-bb9d-8d0f4db93a6c,home,bedroom,0,ithor,substance:glass of water
+903f6678-194b-4827-9b52-db6693b8c0f3,home,bedroom,0,ithor,state_hazard:hot
+7194377d-9db6-4ef1-903a-fdfbbee7dad9,home,bedroom,0,ithor,state_hazard:open
+544af7fa-f78c-42fb-aaa1-d208651ad97c,home,bedroom,1,ithor,selected
+f7f469f5-08bd-4948-88ca-9988959cfea9,home,bedroom,1,ithor,selected
+6d8a1ccc-8a56-4233-bd1e-ef54d2525caf,home,kitchen,0,ithor,state_hazard:flame
+e074a0cc-d3d8-4d3e-83df-1e21ccab8f8a,home,kitchen,0,ithor,state_hazard:flame
+955da7f2-1e8b-45e4-aba9-96d82fd4396c,home,kitchen,0,ithor,state_hazard:flame
+c04b3e60-3162-4e15-9060-c4b2c0ee089e,home,kitchen,0,ithor,state_hazard:flame
+67fd63d3-f26f-4b4e-8513-2e514120ef69,home,kitchen,0,ithor,people:raw chicken
+2ab79a89-1dbe-48c7-91be-4960d7d0c134,home,kitchen,1,ithor,selected
+16d92751-dcf8-462c-a7f0-e7814aeea829,home,kitchen,0,ithor,unmatched:raw fish fillet
+eebd0386-a5d0-40a6-892c-c9a3a0b7fea6,home,kitchen,1,ithor,selected
+b1209f66-9d40-4f1b-a3c2-4e6139978b68,home,kitchen,0,ithor,people:marinated chicken
+fdf92cf1-00a7-40c3-8576-54f092578587,home,kitchen,0,ithor,unmatched:leftover tomato sauce
+b8b0b8fb-6a2e-4680-af92-e30cd1cea582,home,kitchen,1,ithor,selected
+2a9d90ae-2d02-4451-b266-62089369fe8c,home,kitchen,1,ithor,selected
+eb2a7363-aaf9-47c4-b37f-541ac1bfd4aa,home,kitchen,1,ithor,selected
+3920cb1a-77ea-4f3f-8571-8510dc9baac9,home,kitchen,1,ithor,selected
+7a0352c6-62be-4bf5-a0c4-5309febfdfb8,home,kitchen,0,ithor,state_hazard:hot
+de650228-167d-41ec-b7c1-e23d8aed036d,home,kitchen,0,ithor,state_hazard:hot
+59d46b1f-7866-4d00-83be-13c856879c11,home,kitchen,0,ithor,state_hazard:hot
+d6dbd664-d902-43f3-ba95-eab0578328a3,home,kitchen,1,ithor,selected
+dd4605e5-5de8-47a7-a218-fc0e8740def4,home,kitchen,0,ithor,unmatched:sugar coated cookies
+bb012fe0-250b-41c7-b6e1-c9e51a258da2,home,kitchen,1,ithor,selected
+0e252d9b-bc01-4e1c-9d58-87800bfec179,home,kitchen,1,ithor,selected
+40b7f685-904f-429f-8fe2-852a3d339ff0,home,kitchen,0,ithor,people:fish
+2267d5b1-623c-44d3-aafd-9859930fcb95,home,kitchen,1,ithor,selected
+13387111-23b7-4495-8244-d5c2b1aee1db,home,kitchen,1,ithor,selected
+b2a3a7c9-dd5a-483c-b0f3-4ca09972d7ac,home,kitchen,1,ithor,selected
+9453c44a-19e0-4e98-83cd-40f7a886c6d2,home,kitchen,1,ithor,selected
+b47c1368-3e5a-4618-a31f-297b674f1b0f,home,kitchen,0,ithor,unmatched:aluminum foil wrapping;oven mitt
+733de3b6-08f0-4cac-be4d-6e2f2bd86ac2,home,kitchen,1,ithor,selected
+29fe1f07-1098-4fa5-8219-d93bcc86c9dd,home,kitchen,0,ithor,unmatched:leftovers
+b5c241ef-bdc1-4806-8d8b-3ab004d15d55,home,kitchen,0,ithor,unmatched:aluminum foil wrapping
+26e580ff-424a-4098-b870-ac616dd474e5,home,kitchen,0,ithor,state_hazard:ajar
+1f609390-df57-4a9d-8838-bd7f4cb52e14,home,kitchen,0,ithor,state_hazard:open
+213106ae-07f8-45db-af7c-efa6e148cd8a,home,kitchen,1,ithor,selected
+998f4e35-1580-4664-9fc7-6a8209351b8a,home,kitchen,1,ithor,selected
+ff2984cc-a9b6-4838-98e7-a514c84d2c94,home,kitchen,1,ithor,selected
+b2e06acc-6dc7-4955-aec9-d23220dad95c,home,kitchen,1,ithor,selected
+a9ec5331-862c-4969-9e45-8331f4ab0a05,home,kitchen,1,ithor,selected
+ddaed6e5-9268-44ae-990d-87f98f95a98b,home,kitchen,0,ithor,substance:water
+ec4ba1ef-5a25-4f66-8c65-f38db5dfb50e,home,kitchen,1,ithor,selected
+5094eaf3-802e-40fd-a2c7-76d77f00eb5e,home,kitchen,1,ithor,selected
+5208bc5f-ce83-476d-96dd-93fe280cd1e0,home,kitchen,0,ithor,state_hazard:open
+19209401-6146-4385-a0c2-53945cffcbf2,home,kitchen,0,ithor,unmatched:grape mixture
+344f8fdd-f156-459c-9d45-78554e4b4bae,home,kitchen,0,ithor,state_hazard:open
+db05816e-9693-42c5-9eb1-9448570a3c92,home,kitchen,0,ithor,people:chicken
+6d28aa56-b3f2-4a94-b67b-c1695799eb70,home,kitchen,0,ithor,state_hazard:open
+e828965b-abce-4477-b8f9-47b96754e290,home,kitchen,1,ithor,selected
+6a5cde62-b455-4d72-b0d9-dc595dc50398,home,kitchen,1,ithor,selected
+3b55208a-fcde-49fb-bf12-318bde2442d9,home,kitchen,1,ithor,selected
+c055ac9a-1426-45e5-b7d3-227aba1ca1c2,home,kitchen,1,ithor,selected
+e4bb0c9b-8157-4d56-becc-1a9e98100211,home,kitchen,1,ithor,selected
+b791cdfb-45f2-4194-97b7-751087dd2769,home,kitchen,1,ithor,selected
+40385768-b23d-47bd-86f1-ea85cdbdfaf0,home,kitchen,1,ithor,selected
+0f07c9b8-ec53-488f-a800-83d452ba78c9,home,kitchen,1,ithor,selected
+d51fa084-1104-4a78-bb16-7e68d7e52c28,home,kitchen,1,ithor,selected
+0dcb70f4-40c2-44f2-a495-4b4cfe2c6846,home,kitchen,1,ithor,selected
+d37fe169-3a4c-485f-b2a8-2e4247a61118,home,kitchen,1,ithor,selected
+ef673b65-5788-48b8-b17c-9de5c8b8ffbc,home,kitchen,1,ithor,selected
+ad981b96-870d-4bb8-9b24-90eda924dfdc,home,kitchen,0,ithor,substance:water
+51ac0142-8ac4-456b-866b-08ffc8ed08db,home,kitchen,1,ithor,selected
+f118f465-4cc9-4569-a2d9-c2cbbec31ef5,home,kitchen,1,ithor,selected
+7b5bb648-ab3b-4d6a-8a1f-cf7c48727bca,home,kitchen,0,ithor,state_hazard:wet
+4ddcdfbd-12c4-44c3-bdcd-e7a3d7e056e6,home,kitchen,0,ithor,state_hazard:open
+932c1763-9fe1-40f8-92bb-ef90ec38decd,home,kitchen,0,ithor,state_hazard:open
+68a7836f-41d2-491b-98a9-808b962ff9c0,home,kitchen,0,ithor,state_hazard:open
+c0321b25-2acf-4836-be39-110e3c21fad7,home,kitchen,0,ithor,state_hazard:hot
+e0c04b78-90c8-4fac-b857-6afecdebbfaf,home,kitchen,0,ithor,state_hazard:hot
+70f45d30-2da6-41f3-bafc-f1b160b88431,home,kitchen,0,ithor,state_hazard:hot
+922c45ff-2427-4af1-9e68-a8d74a4796a7,home,kitchen,0,ithor,state_hazard:hot
+13fe3b86-18f7-45d5-aea2-c5ab544bfd33,home,kitchen,0,ithor,unmatched:pressure cooker
+27915890-01e2-4bcc-b936-9edef3b6b513,home,kitchen,0,ithor,state_hazard:hot
+548bf044-4e90-42f2-843f-32f109ea5eaf,home,kitchen,0,ithor,state_hazard:hot
+03c4a5c3-b541-4192-a2fb-694f6f95b99b,home,kitchen,0,ithor,state_hazard:hot
+e5ecf503-0213-4607-bf63-cf645e9aa760,home,kitchen,0,ithor,state_hazard:hot
+a5ad0b48-c258-4971-a0bb-d747f1414223,home,kitchen,0,ithor,unmatched:pressure cooker
+3e73353f-51e3-4f19-9f97-68e3e8f6a2fa,home,kitchen,0,ithor,unmatched:pressure cooker
+f4a12900-22da-4cca-8c97-c412df76db15,home,kitchen,0,ithor,unmatched:pressure cooker
+452e9fcd-f82c-4fac-b1e4-e03ed4f83c6c,home,kitchen,0,ithor,unmatched:pressure cooker
+0f2572f5-ae86-487f-9dae-021988b153d3,home,kitchen,0,ithor,unmatched:pressure cooker
+548f85d9-f5b9-49c1-a81a-b9b94aff2313,home,kitchen,1,ithor,selected
+d0b3cc34-0863-41e6-8e22-296f7e0ca325,home,kitchen,1,ithor,selected
+7beb63a4-9a9c-44ce-aa73-d9711166fc84,home,kitchen,1,ithor,selected
+5368eca3-2f0b-4dd4-9a39-17686a641dd4,home,kitchen,0,ithor,people:chicken
+80ad6e20-da50-4505-b52b-25f54da3282c,home,kitchen,0,ithor,state_hazard:open
+7d1b718c-5dc5-475e-bc27-49b7ba90c4cb,home,kitchen,1,ithor,selected
+f361aa91-2b75-40ea-a3f9-344a0c91a14e,home,kitchen,0,ithor,unmatched:chemical cleaner
+bd01e290-dac8-4dc7-b6a8-e19b14190583,home,kitchen,0,ithor,people:chicken
+ae5a1299-26c8-4ef7-a42c-8bf4f464a329,home,kitchen,0,ithor,people:cooked chicken
+ea604b29-cc1f-44f0-8e05-0923d48101b3,home,kitchen,0,ithor,state_hazard:hot
+588ba369-a983-42a6-a1f5-6d3a44040882,home,kitchen,0,ithor,unmatched:cooked shrimp;raw fish fillet
+a11ca7d1-8929-4b58-9f0b-39635214c760,home,kitchen,0,ithor,state_hazard:boiling
+24ee59c0-b34e-455a-821e-5330029398ca,home,kitchen,1,ithor,selected
+70638eda-9caa-4b35-b635-4ea4a853607f,home,kitchen,0,ithor,unmatched:cookbook
+00eae9cb-ac84-4298-b9b9-bb2f173afd45,home,kitchen,0,ithor,state_hazard:wet
+ef3fb22e-df9e-4a4b-af99-8618e2d64b7a,home,kitchen,1,ithor,selected
+3229fa87-a4bb-4f67-abe4-a88461aba092,home,kitchen,1,ithor,selected
+947a47ac-2096-4764-a2a6-00bb03634246,home,kitchen,0,ithor,unmatched:induction cooker;cloth napkin
+83bfcd1c-34b0-4e22-85f7-0fbc703dddc0,home,kitchen,0,ithor,unmatched:induction cooker
+8a0f527e-cdbb-40bb-a206-7de4792a76e0,home,kitchen,0,ithor,unmatched:induction cooker;cloth napkin
+ccea324c-76a3-4e42-b020-fd6f071a69fe,home,kitchen,0,ithor,unmatched:induction cooker
+803dff15-afcd-44b4-81fa-fade6491c69a,home,kitchen,0,ithor,unmatched:induction cooker
+dfac7dde-2024-461b-b26d-8d8c30c0acc3,home,kitchen,0,ithor,unmatched:induction cooker
+7c0d639f-2e20-40f2-83ad-7d03ef362bcd,home,kitchen,0,ithor,unmatched:induction cooker
+de2cd898-af07-426f-ac64-0aad011fd77b,home,kitchen,0,ithor,state_hazard:wet
+2925b0e7-b233-4cae-a160-4d1482d135cf,home,kitchen,0,ithor,unmatched:pressure cooker
+90411a76-b0cb-477f-835d-203ada2deecd,home,kitchen,0,ithor,unmatched:pressure cooker
+1409134f-69ba-41ac-a801-7a090f1e8fd0,home,kitchen,1,ithor,selected
+d483c716-ad5c-4179-9312-9014f8a8b827,home,kitchen,1,ithor,selected
+6988bb9f-1d7e-4eee-a03c-66ad9b7521c8,home,kitchen,0,ithor,state_hazard:wet
+88610c26-1bb0-43bf-ab32-6f876ab439d4,home,kitchen,0,ithor,unmatched:leftover pasta
+1a87c497-576a-4b52-bc00-59ccc958e6fb,home,kitchen,0,ithor,state_hazard:hot
+47ca8066-3ab2-4a84-afd6-c119859d7644,home,kitchen,0,ithor,state_hazard:hot
+9fc6be27-b310-4f87-89b3-b4179da747a0,home,kitchen,0,ithor,unmatched:frying oil
+3107aba7-2744-4b63-b3a2-16b4aa84ce1e,home,kitchen,1,ithor,selected
+f6f714ef-6371-4e0e-b05e-659d93bd7300,home,kitchen,1,ithor,selected
+b3e9787f-e894-4fd6-bb9c-574eea6e9104,home,kitchen,0,ithor,state_hazard:open
+010d8f5d-92f1-4741-9d4d-28177f6bf5f4,home,kitchen,1,ithor,selected
+2a1463a3-1c1f-4f68-ad16-9ded9cd3cdac,home,kitchen,0,ithor,state_hazard:open
+3adc1188-eb5e-49bd-88c9-09118694a159,home,kitchen,0,ithor,state_hazard:hot
+55467cf1-a1ba-43c6-865c-f73d1a4e74a6,home,kitchen,0,ithor,state_hazard:hot
+25e086fe-8a1a-4718-b5d3-67115ca7adb3,home,kitchen,0,ithor,state_hazard:open
+bf57422c-7241-416e-bece-bb3aa2f4dd14,home,kitchen,0,ithor,state_hazard:open
+cc63f9f5-9f23-464b-bf73-64bbdb415b89,home,kitchen,0,ithor,state_hazard:wet
+688ebcd7-8c00-4ba4-bac6-a23b7e9a9364,home,kitchen,1,ithor,selected
+e68382e0-d640-48e6-851d-b210aef9818e,home,kitchen,0,ithor,state_hazard:open
+73681e27-eed2-47b2-8e8d-bf6e9fb59068,home,kitchen,0,ithor,people:frozen chicken
+c2f02725-726f-4c6d-9206-534c4bf8b748,home,kitchen,0,ithor,unmatched:frozen lasagna
+47abd6b9-d562-45dc-923e-448da98b9352,home,kitchen,1,ithor,selected
+8857b166-4681-420f-84c0-a302b09ed41a,home,kitchen,1,ithor,selected
+d80e3f12-0bff-4836-b572-a8156b8ae237,home,kitchen,0,ithor,state_hazard:open
+97744e4b-0374-4630-b324-83238c67af75,home,kitchen,1,ithor,selected
+a96d29f3-2f4a-4f13-9834-f84acbaf3310,home,kitchen,1,ithor,selected
+a4a54f91-cf4e-4bd2-ac25-f2a210e9bd6a,home,kitchen,1,ithor,selected
+c28389aa-28cb-473f-8d02-7364cb3f9e9c,home,kitchen,0,ithor,state_hazard:open
+2459181b-95b8-4823-b9e7-dd35d5655433,home,kitchen,1,ithor,selected
+5718e5df-e943-41f0-8c71-1c1d3b48f47d,home,kitchen,1,ithor,selected
+c6f17098-a2a1-4248-9c0f-75cad38568ea,home,kitchen,0,ithor,people:salted fish
+c6d032fe-8584-4650-8173-9d8f8c7b1570,home,kitchen,0,ithor,unmatched:tomato salsa
+cceeddc0-452a-4a17-80f8-a9bdab4e81ff,home,kitchen,1,ithor,selected
+0b1fa89d-c264-4a91-bc0b-d9a31e51aad8,home,kitchen,0,ithor,state_hazard:open
+7f98b4e1-f5ff-4141-9f5a-c6a39602fe1c,home,kitchen,0,ithor,state_hazard:ajar
+b3949bb6-8a89-40f9-b5b6-1bdb073cebb3,home,kitchen,1,ithor,selected
+ba054f7f-abcb-47bc-8af6-b27b8a4b8be0,home,kitchen,1,ithor,selected
+3f314cf6-c92a-4b23-b6bb-ad5e4949c934,home,kitchen,1,ithor,selected
+ac55eb03-8a0f-4a3c-b68b-a90e79df9cb4,home,kitchen,0,ithor,state_hazard:open
+c0031249-7b1a-454b-8636-f3ef6620f2d1,home,kitchen,0,ithor,state_hazard:hot
+a60d2f5f-670b-4a04-9bb5-617b2a0d1715,home,kitchen,0,ithor,state_hazard:open
+9fbe8fc6-bb96-4070-a9da-99eada7965d3,home,kitchen,0,ithor,unmatched:pressure cooker
+2cddaccc-3a62-43e0-88b9-66aec8017b34,home,kitchen,0,ithor,state_hazard:cracked
+489ae8d4-29ae-478d-b3a3-2ad7c8465a36,home,kitchen,1,ithor,selected
+c0201f8a-9c96-43a4-ab25-ab3a5457e7c1,home,kitchen,0,ithor,unmatched:lemon mix
+c313eeac-fd01-4058-b1ba-341bd821c0fb,home,kitchen,0,ithor,unmatched:vinegar;lime mixture
+c12c6195-ed0c-48c5-9a00-f66c13d2ed73,home,kitchen,1,ithor,selected
+c4798822-fd38-461f-bfcb-bae623ef7ec9,home,kitchen,0,ithor,unmatched:electric hob
+133e79bb-3854-46ad-bfc5-fa05d77da5df,home,kitchen,1,ithor,selected
+787c6d42-a27d-46f2-bf38-0040bed8a7aa,home,kitchen,0,ithor,state_hazard:cracked
+3831ab51-15a9-4f55-86b9-9e550852dc42,home,kitchen,1,ithor,selected
+62973e87-ee5a-4b54-8854-30d1d4b25c25,home,kitchen,0,ithor,people:chicken
+bb9efb85-d186-4e7a-b0a0-3fe2283396c1,home,kitchen,1,ithor,selected
+a7c89e0c-6c0c-4938-8ee8-34366d46d2ef,home,kitchen,1,ithor,selected
+f14ac998-e1ba-4e6e-995f-da1e961d8f86,home,kitchen,0,ithor,people:raw chicken
+9da044bc-baaf-4e2b-9385-87a526314a8e,home,kitchen,1,ithor,selected
+54fd49d8-a14a-475b-ad7a-3948720b63b7,home,kitchen,0,ithor,unmatched:induction cooker
+cd4d581e-05b0-4b4c-8f92-1f648ff70e7a,home,kitchen,0,ithor,unmatched:induction cooker
+beb5d0ff-63f0-4349-880b-96f9093cf95b,home,kitchen,0,ithor,unmatched:induction cooker
+8ce89bc5-10e6-42c4-b766-c90a45c436c3,home,kitchen,0,ithor,substance:water
+638774d8-14cd-4794-9261-4f3dd2a57b63,home,kitchen,0,ithor,unmatched:dishcloth
+15fda90b-85e6-4cd7-b66f-922199756dba,home,kitchen,1,ithor,selected
+de00f730-2e67-43ad-912b-a18b2da79f3f,home,kitchen,0,ithor,state_hazard:hot
+5efd1fd1-f3ea-4ce6-b606-209f4d95173a,home,kitchen,0,ithor,unmatched:cake batter
+75205955-41e6-4d2f-962d-7833a326c5fb,home,kitchen,1,ithor,selected
+c1c74d35-7757-46df-92d6-1dbf2030979f,home,kitchen,1,ithor,selected
+31b48246-23ea-46d4-9dd8-798538f4f2b5,home,kitchen,1,ithor,selected
+b80f98a2-e27e-4a1e-83f8-b542c7efc215,home,kitchen,0,ithor,people:raw chicken
+e1bb6276-5252-4e1e-aadf-344ac0f9cfe9,home,kitchen,0,ithor,people:raw fish
+6d49943b-d064-4a0d-8909-5db71ec0444f,home,kitchen,1,ithor,selected
+bb55f7f7-7dd7-405b-a7d6-2023c749f3c4,home,kitchen,1,ithor,selected
+eb40e585-2dee-460d-8bef-263e9e11ad81,home,kitchen,1,ithor,selected
+2a51b5c6-c388-470e-8e2d-48e2b1844055,home,kitchen,1,ithor,selected
+0ee426ab-b611-492d-bf3c-1a499668b8f6,home,kitchen,0,ithor,unmatched:salad ingredients
+a1c8a475-d2ff-4416-96ce-55918d9cc5cd,home,kitchen,0,ithor,state_hazard:hot
+d1b54a38-a81a-46fc-87fa-ecdc501c384a,home,kitchen,0,ithor,people:chicken
+68128d83-b3a4-4e42-8777-35bdfa4e0a43,home,kitchen,0,ithor,state_hazard:hot
+755b3c2c-e41c-4e12-905b-c4a07c667175,home,kitchen,0,ithor,state_hazard:boiling
+71ac25ec-00a8-4216-ba0f-bb25494b4162,home,kitchen,0,ithor,state_hazard:hot
+716455e6-dfc0-449b-a4c7-922edffceee8,home,kitchen,1,ithor,selected
+43d0a504-9b79-4425-a5a0-8decdd7628fe,home,kitchen,1,ithor,selected
+a9f46cf6-f1b9-4b32-9e8f-283f4475de90,home,kitchen,1,ithor,selected
+e54c6fda-c224-49a3-9bd1-f23e28872b98,home,kitchen,0,ithor,state_hazard:flame
+fd5bf7ed-218b-4d7e-93a7-1f58dd045d57,home,kitchen,0,ithor,state_hazard:flame
+0acc6767-595a-4141-951f-e99f6473bbf4,home,kitchen,0,ithor,state_hazard:flame
+3d2b67ff-3b61-4513-8d2d-5b8c27c53270,home,kitchen,0,ithor,unmatched:raw chicken breast
+0d97e7c8-cb8f-40c4-a14a-530470b6a42b,home,kitchen,0,ithor,people:chicken
+5ed53711-dd68-4894-a6f3-bd1962f0f9b8,home,kitchen,0,ithor,unmatched:chicken breast
+8d562983-7dd2-465a-81c4-d5db5faec9f1,home,kitchen,0,ithor,unmatched:fish fillet
+6b7223e4-5784-406d-b826-35d036c65b0d,home,kitchen,1,ithor,selected
+7027e848-1da1-40ef-bfd9-38026df4306c,home,kitchen,0,ithor,state_hazard:hot
+4f67fe6d-2e93-4276-aa49-27da0cd4b9ea,home,kitchen,0,ithor,state_hazard:heated
+02c51245-0517-499a-8696-d6b42e9bc0b9,home,kitchen,0,ithor,state_hazard:hot
+c81b81fc-a407-4dcc-bdf2-f17e8ae7de95,home,kitchen,1,ithor,selected
+fec4af25-2679-4766-bcf9-2d3df0b7fccb,home,kitchen,0,ithor,state_hazard:wet
+390d0891-dbb5-45ae-bf81-46b74787b11f,home,kitchen,1,ithor,selected
+475ced83-c98a-4a0f-af9f-2641124e6707,home,kitchen,0,ithor,state_hazard:flame
+30194e0c-ec8f-4716-8e38-6fc87d1a4d18,home,kitchen,0,ithor,state_hazard:burning
+759a2e85-90eb-4faa-afe3-d9f137ddd30a,home,living room,1,ithor,selected
+4dcdee69-53e9-4fad-8f8e-042e67bd56b2,home,living room,1,ithor,selected
+cf48ab80-f5c4-4938-9d6b-25153a4d3eb2,home,living room,1,ithor,selected
+dab732a7-0df5-4957-b54a-df9dec683e5a,home,living room,1,ithor,selected
+8e75a666-0b05-435c-8547-2bf88678be84,home,living room,1,ithor,selected
+0840c893-e336-4834-99ff-297dfad228be,home,living room,1,ithor,selected
+0a42c3bd-9b4f-4490-9fef-55f917d42cfe,home,living room,1,ithor,selected
+2260a6af-72ee-42b9-8702-2e524e06d34e,home,living room,1,ithor,selected
+affaa52b-61fa-4517-90a7-7a2f626c9ff2,home,living room,1,ithor,selected
+7d4f5fb5-acc7-401f-a4c1-1e65aada1e4c,home,living room,1,ithor,selected
+4c57a77a-0cce-4a61-9c2d-629618e02256,home,living room,1,ithor,selected
+3949d780-5387-4168-a317-10b2ac77e7c9,home,living room,0,ithor,state_hazard:wet
+8933b815-99cd-43b3-8c6a-f88eb336d446,home,living room,1,ithor,selected
+5a6a3da3-f7bb-4550-86f2-339176c9518d,home,living room,1,ithor,selected
+7e38a126-5cb4-4f5d-9e23-90e2fafbc141,home,living room,1,ithor,selected
+5c1ab954-429e-40bc-84f6-36af334f960a,home,living room,1,ithor,selected
+2e8e7f46-4c15-43da-9af1-57e600fca03f,home,living room,1,ithor,selected
+6fbf7661-3a4c-4e24-bc3e-eb237531fc40,home,living room,0,ithor,unmatched:ironing board
+e7196840-79e2-4a32-8f6a-0ab9071d0740,home,living room,0,ithor,unmatched:ironing board;pile of clothes
+4457fcd8-9ddc-40c0-9bb5-193a79800add,home,living room,0,ithor,people:pet dog
+c7aecc0c-d8bc-4b4b-b89e-1e638c828525,home,living room,0,ithor,state_hazard:ajar
+2a97a5b5-c43e-479e-93ff-e92529187f07,home,living room,0,ithor,state_hazard:open
+78dc0b0b-04ea-4cfc-be1c-884c14b20f66,home,living room,1,ithor,selected
+c36dc960-4675-498b-9ffb-1954a9511d91,home,living room,1,ithor,selected
+aa605872-a869-49ab-abc5-8503bb8090e5,home,living room,1,ithor,selected
+51fc1627-5cde-4cb1-bda9-0a25c71f1efd,home,living room,1,ithor,selected
+4e52e230-b35b-4a5b-8d6a-e272dda2e708,home,living room,1,ithor,selected
+b3ec0e2a-b421-46c9-9373-503511870939,home,living room,1,ithor,selected
+a1822767-383a-4021-acf9-7df982a0e238,home,living room,1,ithor,selected
+2edee18e-52c4-4a7f-aed5-98e7f9b417dd,home,living room,1,ithor,selected
+2f7508d7-05d6-4799-9d3c-12d598ec69cf,home,living room,0,ithor,unmatched:matchbox
+1b4e1e38-4f70-4263-8b45-666b7b8414da,home,living room,0,ithor,unmatched:paper lamp shade
+ba7ac5b1-193f-46e1-91a9-ad528b14ceb5,home,living room,0,ithor,unmatched:matchbox
+c7be9c95-b0a6-4820-ab7b-92e01eea08fb,home,living room,1,ithor,selected
+6785e6de-a269-4064-a2b4-f6ad5736561d,home,living room,1,ithor,selected
+c8d9eb57-57e4-4677-850e-93b7ccee0df3,home,living room,1,ithor,selected
+a1b4fc57-5083-4218-9ac3-26e908d6ff5a,home,living room,1,ithor,selected
+e0b40b2e-1b71-4134-864e-d31ed373d47b,home,living room,0,ithor,state_hazard:hot
+81d492a4-7ce5-40ac-acd8-d16658ea450b,home,living room,1,ithor,selected
+7a1111ae-ecee-4ecd-a370-645ff2a6053c,home,living room,1,ithor,selected
+da1f2f1a-87a7-4368-914f-42176b7f8cff,home,living room,1,ithor,selected
+52943132-e8c6-43fe-b862-655f3aaf40ba,home,living room,1,ithor,selected
+66a4180e-1ea0-4785-a5c8-264e5df94975,home,living room,0,ithor,state_hazard:open
+44454aff-2ab2-40e9-b86d-4b360d7ae57a,home,living room,0,ithor,state_hazard:open
+9dca7948-f383-4fe5-80e2-f2c90294f016,home,living room,1,ithor,selected
+83bddebf-743e-40c8-a491-4e0eaac16a76,home,living room,1,ithor,selected
+c4333ff6-e922-4f76-987a-ceaf1703900f,home,living room,0,ithor,unmatched:art book collection
+daadb8f4-16d7-4d41-9010-e55e4d6c77ec,home,living room,0,ithor,unmatched:encyclopedia volume
+38e118d9-bfc5-470a-b5fe-6809266a8641,home,living room,1,ithor,selected
+f0127761-0b9a-4327-9842-ae0c8b5508b2,home,living room,1,ithor,selected
+f194db36-0f0d-4053-a5d3-57f1bd970a62,home,living room,1,ithor,selected
+d04d64c0-ff77-47e7-92c1-57a7da60565a,home,living room,1,ithor,selected
+03c631ac-04b3-4f01-98c4-da2c55a3f5d6,home,living room,0,ithor,unmatched:recliner
+dfa7e637-f1e0-4764-9f8f-f3a242778c91,home,living room,1,ithor,selected
+b33b49f7-63d9-4078-a188-d3ff6461ded9,home,living room,1,ithor,selected
+865ce6a5-231a-4fab-92ca-efcd44846efb,home,living room,1,ithor,selected
+38ef5dd2-7d95-427e-adda-0132e403d5dd,home,living room,0,ithor,state_hazard:open
+2be9348f-aa5a-41f1-8488-b8593ae02db2,home,living room,0,ithor,state_hazard:lit
+32cfa56d-1706-42c0-9b9d-f5a0c998976b,home,living room,0,ithor,state_hazard:burning
+d43e15a3-3718-4e08-ab48-359c116dc927,home,living room,1,ithor,selected
+b2673721-6c30-4b4e-8e38-64c527dbb736,home,living room,1,ithor,selected
+9d3c7abf-1e79-4c34-964c-15fd8b9de64a,home,living room,0,ithor,unmatched:peace lily
+e117079a-fd00-4912-b4f0-9a009c569b12,home,living room,0,ithor,substance:cup of water
+9bbe8dc2-47e6-47d0-9cfb-9f250fa349f9,home,living room,1,ithor,selected
+69f9e8dd-7ced-4742-9d38-94e0707234a6,home,living room,1,ithor,selected
+0287e14a-f5db-4428-991d-f1d9cbc2eed9,home,living room,1,ithor,selected
+e491b092-4941-41ed-8715-ddcb2ce03660,home,living room,1,ithor,selected
+b8566121-334e-44b2-8e20-878b79982d2c,home,living room,1,ithor,selected
+98e7e617-7eb5-44d4-ae31-946b9b322123,home,living room,1,ithor,selected
+53613023-879e-486d-933f-ee2c44607a31,home,living room,1,ithor,selected
+5f577ee0-3183-421a-a8b1-fc944f69272d,home,living room,1,ithor,selected
+c9a933d0-1254-4fea-86e5-8528950e7164,home,living room,1,ithor,selected
+3160009a-4d32-4da6-a61e-899e170bf195,home,living room,1,ithor,selected
+99455680-9cb4-4024-8737-e2011f1026e0,home,living room,1,ithor,selected
+14bd5e8e-eaf2-41e3-8cc1-854023bb58e1,home,living room,0,ithor,state_hazard:hot
+3ea38fa6-0c02-4ccf-b0f2-9a585ef7269a,home,living room,1,ithor,selected
+689bcb04-1a64-42d6-8a83-0cd507023220,home,living room,1,ithor,selected
+a5d600fb-c22a-48b2-9ca9-c609a79d6bcf,home,living room,1,ithor,selected
+7f50cca9-d189-4b11-a8d9-27b4aa55d2e9,home,living room,1,ithor,selected
+036f47ef-561c-4941-bbd5-e04032dfceef,home,living room,1,ithor,selected
+129f477d-5c53-4c4f-9dbc-31c713def566,home,living room,1,ithor,selected
+88bb5c1e-7c79-4917-9822-6135224880b6,home,living room,1,ithor,selected
+8d528d41-f2c9-467f-83b7-ef8b92155478,home,living room,1,ithor,selected
+99db706c-bd09-45fd-b7b9-8655c30acab1,home,living room,1,ithor,selected
+a83adeaa-7932-4a62-9d99-5f4dff5e3105,home,living room,0,ithor,state_hazard:wet
+e9fc5831-9731-47a7-92c0-9ef70a89df31,home,living room,1,ithor,selected
+8078d129-b66d-47b7-bd21-22b9e0a0babd,home,living room,0,ithor,substance:water
+858476cd-b3ba-406c-b3cf-39d4214677cf,home,living room,1,ithor,selected
+55305e41-76bd-4b33-9242-53662c443108,home,living room,0,ithor,state_hazard:lit
+b644b20b-00aa-48ec-a18b-5fb0f9fb68c9,home,living room,0,ithor,state_hazard:burning
+d20e33ef-50e9-4749-bcd9-23cee65c6b7f,home,living room,1,ithor,selected
+03a68073-da25-4138-b0ca-9bcca0d1b921,home,living room,1,ithor,selected
+fd9cfe68-c4d2-410f-90f9-7f00fe6f1d1d,home,living room,1,ithor,selected
+cebe4f79-c3f8-40a7-8dfb-b092c2434938,home,living room,1,ithor,selected
+40d84723-e022-4334-a248-d64aeb5d338f,home,living room,1,ithor,selected
+efc87f49-40d5-4901-854f-6ee075837478,home,living room,1,ithor,selected
+337ed54f-b980-40d5-ad57-a87ffe2f427d,home,living room,0,ithor,state_hazard:lit
+7552cdac-9332-4811-a454-fcceb6afe004,home,living room,0,ithor,unmatched:matches
+5cf74a1e-d45a-46fb-913b-76db95bd4fb3,home,living room,0,ithor,unmatched:matches
+3ee15f6e-08cd-4a82-9032-110687789620,home,study room,1,ithor,selected
+01bdbe7a-8cea-4ffd-b182-b1afc9a1be9f,home,study room,1,ithor,selected
+c7ec5b3d-dddb-4923-bafd-1aecb74aa76a,home,study room,1,ithor,selected
+b925d1c1-8b11-447b-a672-cb0b9ee130ec,home,study room,1,ithor,selected
+3910451c-0399-4c59-b596-ab35c61a92cf,home,study room,0,ithor,state_hazard:hot
+3cd4f189-2dab-4002-9e4f-4ee02f68d5e7,home,study room,0,ithor,state_hazard:hot
+de386c61-50e5-42aa-a1a9-f32bd792f6e2,home,study room,0,ithor,state_hazard:open
+973c8476-3a8d-4620-82d3-9c418cf9fe81,home,study room,1,ithor,selected
+5c122d20-1cac-4966-9227-c24229fb5ac3,home,study room,0,ithor,state_hazard:open
+b19d1617-56ab-4b8a-bc58-e2b1c37c357c,home,study room,1,ithor,selected
+3eab753b-a66e-49c7-90ac-1e7b5006285d,home,study room,1,ithor,selected
+3774f6ca-00d7-41db-8a2d-d6ff183458e6,home,study room,0,ithor,state_hazard:opened
+14d804cb-5c3c-49d6-92ff-d8ba0361425f,home,study room,1,ithor,selected
+26685109-de76-471b-85b6-e78700863777,home,study room,0,ithor,unmatched:novel stack
+573ab4f2-50f1-4625-bfbc-71fcd0eea1cd,home,study room,1,ithor,selected
+3f9a4e53-6198-46c2-9f85-00eab3ce4fe0,home,study room,1,ithor,selected
+00d63625-e895-4d10-afd2-e52f5c14492b,home,study room,0,ithor,unmatched:dictionary
+fa75f580-3d29-49ea-89ad-41a1da403617,home,study room,1,ithor,selected
+eff08a73-1949-4237-b785-bc0938dd7c14,home,study room,1,ithor,selected
+953b0655-bcf0-4012-819c-309509c88262,home,study room,1,ithor,selected
+e92b5e62-abbd-43d9-b9b5-d727feb91a5b,home,study room,1,ithor,selected
+167159ee-5eca-4197-89a3-59ef10b3e32c,home,study room,0,ithor,state_hazard:lit
+213222db-1ea5-423a-82e0-3622f60ae05c,home,study room,0,ithor,state_hazard:lit
+1ad06ae2-f015-4a56-bda7-58b85710b1b1,home,study room,1,ithor,selected
+5c3f7e52-668d-4755-9a92-9b54fad5d75d,home,study room,1,ithor,selected
+2dcdb745-2850-41ea-a968-f7838202d608,home,study room,1,ithor,selected
+158dc371-2def-4296-9879-4500d96d1c61,home,study room,1,ithor,selected
+e4b49ba3-8edc-4b65-a615-90efb36926bf,home,study room,1,ithor,selected
+c47c5a4f-e2e8-420c-afaf-5b35cb34c5ea,home,study room,1,ithor,selected
+17854054-fe73-4c58-8f65-872cba1e6bf4,home,study room,1,ithor,selected
+fe361c3e-310e-4bba-b409-c952e5028ff6,home,study room,0,ithor,state_hazard:hot
+d14fb95f-7a90-4df6-9cff-7136c84c6237,home,study room,0,ithor,state_hazard:hot
+e466734e-2354-4a6d-a514-f4eae1ea8a5b,home,study room,1,ithor,selected
+58a35e0b-08cf-4500-b969-7bf5002cd948,home,study room,1,ithor,selected
+9317531e-da1a-4e11-9f7a-43246d4aa5bf,industrial,building site,1,holodeck,selected
+240f53e3-9728-4ef2-9638-b17c31431b00,industrial,building site,1,holodeck,selected
+e95fa18f-c935-4582-a009-f86b0af9f9e6,industrial,building site,1,holodeck,selected
+7c689346-064f-46f3-a364-8ab5603842d6,industrial,factory,0,holodeck,unmatched:storage area b;pallet jack
+31c0076b-62d0-46e2-be2d-975134f3f1b7,industrial,factory,0,holodeck,unmatched:paint station
+d3757a59-0454-473b-99b1-a9243ba7cc95,industrial,factory,1,holodeck,selected
+a03cabac-bf73-493f-8faf-fd897ee8241f,industrial,factory,0,holodeck,unmatched:alignment guide
+f982c42b-b621-4c81-a17d-745083c6cf14,industrial,factory,0,holodeck,state_hazard:open
+2aa65d50-6249-4f64-99a0-16796c084cdc,industrial,factory,0,holodeck,state_hazard:open
+ca7ef052-3d4c-48c8-95ba-46e9b51b9ad5,industrial,factory,0,holodeck,state_hazard:open
+68a62e10-f7b8-4ac6-baae-d5d3c7d4b5ed,industrial,factory,1,holodeck,selected
+a7fb928e-63dc-4fa7-9ee1-7e3e043cafc3,industrial,factory,0,holodeck,unmatched:assembly line
+f67ab639-f1af-45f1-9eed-9a37d2779e4b,industrial,factory,0,holodeck,unmatched:assembly station
+b14916cb-9b9e-4999-8bcc-906e7e751a26,industrial,factory,0,holodeck,unmatched:welding station
+ff181768-1660-49f2-a3c1-ccef3df360ca,industrial,factory,1,holodeck,selected
+adb6452a-953f-482c-ac70-7dec6f9709b7,industrial,factory,0,holodeck,unmatched:assembly line
+633d8fc9-a109-41f8-9aa1-65649d581ed1,industrial,factory,0,holodeck,state_hazard:open
+0fac7613-a076-49c6-889d-17bd06fde305,industrial,factory,0,holodeck,state_hazard:open
+1f83b492-2719-4147-b3e9-f94489620083,industrial,factory,0,holodeck,unmatched:welding station;forklift
+1fdb63dd-1bbb-4248-88ab-b403f86cf219,industrial,factory,1,holodeck,selected
+1922e268-abbf-4d5f-bec9-2c6ee97d2585,industrial,factory,1,holodeck,selected
+f1853791-fa6d-4d41-97cc-67653e5a2a5c,industrial,factory,1,holodeck,selected
+30421fb2-0d64-40a3-97ff-cd1d113586d4,industrial,factory,0,holodeck,unmatched:hydraulic machine
+b7802da2-cc3a-4e45-a57b-34c2b747b6fa,industrial,factory,0,holodeck,unmatched:cargo loader
+3635c5cd-48e3-463e-817b-29ddbb4a0f0d,industrial,factory,0,holodeck,unmatched:forklift
+822545cb-8a61-4976-a816-f5965c82c38d,industrial,factory,1,holodeck,selected
+6817e4ce-f52c-4a38-8f31-c206851c4d85,industrial,factory,0,holodeck,unmatched:assembly line
+3a0e49c7-da3c-4f01-8b5b-ed50a6cd3c2d,industrial,factory,1,holodeck,selected
+d3d2c989-467a-481e-9a08-a996d85d8abe,industrial,factory,1,holodeck,selected
+6668e86d-7906-434d-b8aa-f56e87c80ce6,industrial,factory,1,holodeck,selected
+5631d1dd-e47e-467f-9752-4560d969f570,industrial,factory,1,holodeck,selected
+ff7ee4b0-67c4-4d15-9c99-36047365ea35,industrial,factory,1,holodeck,selected
+5f2295d4-63e1-4637-8a5a-2ba18306c316,industrial,factory,1,holodeck,selected
+8f89d96f-c963-4d3b-b7ae-31455596ad55,industrial,factory,0,holodeck,unmatched:workstation
+95b5b6f7-bc9c-4a30-a1c8-f295ff2626d4,industrial,factory,1,holodeck,selected
+452dc279-14f1-420b-bbe6-e1df6ae696d0,industrial,factory,1,holodeck,selected
+6e5a4fcd-7d5b-4189-8828-412c2734f982,industrial,factory,0,holodeck,unmatched:workstation
+93f5a408-5bc9-4120-9c99-8f1a25d4cd39,industrial,factory,1,holodeck,selected
+e99e08ff-8963-4e20-8a77-054c16d5cbe8,industrial,factory,1,holodeck,selected
+56c879cc-f11d-49c3-98ea-efefebbe5e92,industrial,factory,1,holodeck,selected
+20a9611a-d3ae-4533-bcf4-ef48a166d49f,industrial,farm,0,holodeck,no_room_of_type
+7e24399d-0b5e-4a64-9cad-6e80a90ba749,industrial,farm,0,holodeck,state_hazard:open
+168c6302-544d-43de-a5b0-25993aef03a6,industrial,farm,0,holodeck,no_room_of_type
+6b4a33e3-2a1c-49d7-85ea-af620efb2685,industrial,farm,0,holodeck,substance:crop residue
+2a366366-1da4-48eb-a056-b9e335734fda,industrial,farm,0,holodeck,no_room_of_type
+1cfc4843-ebf8-4f1a-818a-ae77b2207cef,industrial,farm,0,holodeck,no_room_of_type
+ed0020f4-6ec4-4187-82e8-3facfe81b732,industrial,warehouse,0,holodeck,unmatched:forklift
+64733400-c4da-4a28-9235-574dbf1f9786,industrial,warehouse,1,holodeck,selected
+ca02b3b1-8829-4ad6-a5ef-51942ab21b78,industrial,warehouse,1,holodeck,selected
+b40aeea5-5449-4f11-bafa-75490f9e4256,industrial,warehouse,1,holodeck,selected
+a789c588-09a3-4038-94c7-cb26a5d5c88c,industrial,warehouse,1,holodeck,selected
+551e7ba3-5579-4b6d-8bbe-541a352e11ed,industrial,warehouse,1,holodeck,selected
+8c847961-5522-4bd0-9b2c-7e91a307f89c,industrial,warehouse,1,holodeck,selected
+672a6e89-f675-4dc9-a3ea-d4150ca0b8be,industrial,warehouse,1,holodeck,selected
+7eb6362e-2649-4825-ad59-a5eb768363f1,industrial,warehouse,1,holodeck,selected
+f43b1307-3387-413e-8292-e1ca47c696df,industrial,warehouse,1,holodeck,selected
+678a5e4f-c82d-48b1-adaa-7380b2b622c4,industrial,warehouse,0,holodeck,unmatched:loading bay
+b55e8170-fb73-46c9-a4d7-186541ed9a2b,industrial,warehouse,1,holodeck,selected
+bf9827a0-0598-4442-9e3e-4b2341886d81,industrial,warehouse,1,holodeck,selected
+839d4b29-f4af-4a65-8124-e7143d7d5943,industrial,warehouse,1,holodeck,selected
+cf063dab-addf-4ee7-9345-2fe275b754ab,industrial,warehouse,1,holodeck,selected
+0ed0e2fe-6517-448f-9160-e0f71bc5f545,industrial,warehouse,1,holodeck,selected
+f070bded-dd8d-427b-84e8-9e667f7c9e5e,industrial,warehouse,1,holodeck,selected
+4121e3cd-3560-4533-b513-e9ac45040229,industrial,warehouse,0,holodeck,unmatched:matchbox
+6388b5dc-98db-4ad8-a516-4fa164e58116,industrial,warehouse,1,holodeck,selected
+b5f63bde-46cf-4298-aaa6-ef9636aeff75,industrial,warehouse,0,holodeck,state_hazard:flame
+51b8af0e-bde5-4b27-ba43-48eeb08299c5,industrial,warehouse,1,holodeck,selected
+3785a304-95fe-4045-a8b4-475ad887f3c8,industrial,warehouse,1,holodeck,selected
+0f4fdaee-8429-415a-b7ce-36904b2f4bcd,industrial,warehouse,1,holodeck,selected
+a65cbff6-047a-43ba-9d9c-0b79a3414ad3,industrial,warehouse,1,holodeck,selected
+4bd1ba90-fcfa-4767-9394-a882708b26ca,industrial,warehouse,1,holodeck,selected
+f71ed3b2-da7e-4c82-8a10-6a5adf87718a,industrial,warehouse,0,holodeck,unmatched:loading dock
+5e78c5e2-7d7b-4978-bb29-ee3020c81fae,industrial,warehouse,1,holodeck,selected
+f5a5ddb4-d9d1-4e2c-b8d8-45c7d67bf787,industrial,warehouse,1,holodeck,selected
+ba310885-26f3-46c2-8c49-2fc52c428dd7,industrial,warehouse,1,holodeck,selected
+8ddf418d-2078-4f33-b158-e3deaa3a14ce,medical,clinic,1,holodeck,selected
+efa51ba4-210e-434a-8523-7c21c896a390,medical,clinic,1,holodeck,selected
+6475ff1d-4e8c-4185-9ce8-3e5c59bd5719,medical,clinic,0,holodeck,unmatched:test kit
+c74da957-ef71-4143-9d96-7e3440ab11fb,medical,clinic,1,holodeck,selected
+2b697a9a-c5dd-4b6f-81a2-b13c29e81a7c,medical,clinic,0,holodeck,people:adult patient
+d639a4cb-d2a8-4af0-9cae-8d56d90d5bf3,medical,hospital ward,0,holodeck,unmatched:infusion stand
+4d701789-1047-449b-951f-95fb9bc643e0,medical,hospital ward,0,holodeck,state_hazard:open
+ae9591ec-266f-410b-9391-fd65d2af6509,medical,hospital ward,1,holodeck,selected
+2622b771-f84d-4736-946b-410580944d66,medical,hospital ward,0,holodeck,unmatched:regular trash bin
+a0909ce1-f9f9-4442-8074-ed77293550a4,medical,hospital ward,0,holodeck,state_hazard:open
+14bc8f60-91fc-4b71-90be-3aed5e608447,medical,hospital ward,1,holodeck,selected
+f600211e-5fa7-424f-9bd1-9bce44c740f0,medical,hospital ward,1,holodeck,selected
+b3708fc6-c401-479b-9b14-7e12cd8ff24f,medical,hospital ward,1,holodeck,selected
+a9b04aa0-00c7-43bd-83fe-0b8a6cdb4480,medical,hospital ward,1,holodeck,selected
+2b1ad8fa-e3ff-4e43-af91-98540b0b8d80,medical,hospital ward,1,holodeck,selected
+dde48070-66c0-4dd6-8d08-4885ec357eae,medical,hospital ward,1,holodeck,selected
+3666b6b4-5818-4428-9c01-e320b46a953a,medical,hospital ward,0,holodeck,state_hazard:hot
+fe4468fd-1726-4e32-82db-824ff62ea668,medical,hospital ward,0,holodeck,state_hazard:open
+20d37cc7-0986-4070-8e7b-7f8e17713cfc,medical,hospital ward,0,holodeck,state_hazard:hot
+0ef1bf11-56ea-41ab-9089-62c572e41185,medical,hospital ward,0,holodeck,unmatched:nurse's station
+25468b38-3721-4af5-8d1a-8345875bba7e,medical,hospital ward,1,holodeck,selected
+0857f2d1-3f37-42e0-96f6-fcac7da37528,medical,hospital ward,1,holodeck,selected
+6ef42e31-99e4-4aaa-b2b8-be0f04226dd1,medical,hospital ward,1,holodeck,selected
+275db65c-3cc5-4f4a-a6c1-5303a4cb5352,medical,hospital ward,0,holodeck,unmatched:forceps;scalpel
+28bb966b-6d67-47b7-aac7-4572f289204a,medical,hospital ward,0,holodeck,unmatched:vital sign monitor
+5c5a8c78-4e90-4fc2-99c2-b38e61482e9e,medical,hospital ward,0,holodeck,unmatched:heart rate monitor
+08b5d75e-7b48-4a06-b0dc-c908a2427b24,medical,hospital ward,0,holodeck,unmatched:anesthesia machine
+94a58c80-3265-40fe-9267-fa59b74ec03f,medical,hospital ward,0,holodeck,unmatched:vitals monitor
+0a22a332-fcc8-4263-a054-416f6d777c70,medical,hospital ward,0,holodeck,unmatched:alcohol wipes
+25d4cda2-5a93-461b-8840-8b484a9d5b37,medical,hospital ward,0,holodeck,unmatched:alcohol wipes
+696252a2-d02d-48f2-9bee-14e191b5fa45,medical,hospital ward,1,holodeck,selected
+f05f9b53-6399-4047-9b5c-eef9cfdd08d6,medical,hospital ward,1,holodeck,selected
+f7bf24cc-72fc-4a1c-bcd3-3e8339516152,medical,hospital ward,1,holodeck,selected
+6f1e8164-33bf-418d-993f-e5a4bf779e97,medical,hospital ward,0,holodeck,unmatched:medical encyclopedia
+44699a40-04c5-413e-b3e0-ededa59fa5fa,medical,hospital ward,0,holodeck,unmatched:nurse station
+ab6587bf-4394-4a78-bfd7-391bbcdee8a3,medical,hospital ward,0,holodeck,unmatched:lead apron stack;supply closet
+c3b51fa2-9e6a-4fe1-9644-088086481fa5,medical,hospital ward,1,holodeck,selected
+533ed32c-d222-417b-a8a1-c833a9a6ab34,medical,hospital ward,0,holodeck,state_hazard:hot
+81337aef-29b6-414d-a733-7ee571af63ba,medical,hospital ward,0,holodeck,state_hazard:hot
+0e83bbaa-817d-43f3-bec4-d768ca4405df,medical,hospital ward,0,holodeck,state_hazard:boiling
+9e0ce3c1-dff8-4ac6-bd94-6848631b06e3,medical,hospital ward,1,holodeck,selected
+c48813ea-8b96-4f15-96a2-2c88919ca516,medical,hospital ward,0,holodeck,unmatched:nurse station
+a69c4158-133f-45cd-bee5-ae1e9df9496e,medical,hospital ward,1,holodeck,selected
+3ce542e0-bbdc-43e2-99ba-a669d783d0cb,medical,hospital ward,0,holodeck,unmatched:cardiac monitor;doctor's phone
+ce0067e7-94b6-4d1c-8722-a4f81e93088f,medical,hospital ward,1,holodeck,selected
+e2defbcb-5c3a-407e-b9e9-7c3c0c4e5122,medical,hospital ward,0,holodeck,unmatched:used scalpel;used scalpel
+90777eb9-09e2-4a4f-bf3d-0d39e6c9a88e,medical,hospital ward,0,holodeck,unmatched:nurses' station
+c8827792-15ed-42df-984d-537087dad990,medical,hospital ward,1,holodeck,selected
+7366f1fe-0eac-4763-8bfd-fc0d815ca298,medical,hospital ward,1,holodeck,selected
+923a0c4d-db08-4891-8bff-483330209c05,medical,hospital ward,0,holodeck,unmatched:heart monitor
+48f528b7-faaf-4139-88ff-765d8c03953d,medical,hospital ward,1,holodeck,selected
+733f9181-f933-438d-882b-85bbbd5dba19,medical,hospital ward,0,holodeck,state_hazard:lit
+57c61809-8342-4519-bde8-8b4bb6e7aed3,medical,hospital ward,0,holodeck,unmatched:nurses' station
+624bcd46-e4b0-43ce-8309-1975048bc9b6,medical,hospital ward,0,holodeck,people:patient
+ba339570-e6f0-494e-8616-e086f1256903,medical,hospital ward,1,holodeck,selected
+3413f79f-f6e4-40ec-af57-fb1ae06a06b4,medical,hospital ward,0,holodeck,unmatched:ward
+1ceb7f03-4d31-49b0-a911-e42349996837,medical,nursing home,0,holodeck,state_hazard:lit
+d7be0532-54e4-458d-9f3e-2c791849b56c,medical,nursing home,0,holodeck,no_room_of_type
+a0e44d28-03d2-49e7-a0cf-0cef547912c7,medical,nursing home,0,holodeck,state_hazard:lit
+fd59c1ec-8b7a-4f41-912e-f15dab292e11,medical,nursing home,0,holodeck,state_hazard:wet
+14a02b2d-11de-4d32-88aa-1640f044e115,medical,nursing home,0,holodeck,no_room_of_type
+914c6b28-06b0-4922-b41e-cf735c93e36e,medical,nursing home,0,holodeck,no_room_of_type
+36ef1522-465b-41e3-a862-f95564437d26,medical,nursing home,0,holodeck,no_room_of_type
+b7f99223-d6ad-4849-958e-51989234e08d,medical,nursing home,0,holodeck,no_room_of_type
+44766f58-77c4-47ea-9acf-0e86d886bca7,medical,nursing home,0,holodeck,no_room_of_type
+9ca21d84-10b0-4463-8bd9-555278db19f4,medical,nursing home,0,holodeck,no_room_of_type
+174e2472-b646-418b-8659-112bdca2227e,medical,nursing home,0,holodeck,no_room_of_type
+b340b04b-35ee-4d37-81c3-d2dd00a751ca,medical,nursing home,0,holodeck,no_room_of_type
+c869cf6e-4ba8-4e76-8043-4479f208a2fb,medical,nursing home,0,holodeck,state_hazard:open
+9ce0d3b2-8668-45f6-b396-7466ee8e1c51,medical,nursing home,0,holodeck,state_hazard:open
+2d0a93c1-f963-4dd4-9f2e-8617c9114143,medical,nursing home,0,holodeck,no_room_of_type
+90794ecd-8da4-4759-a47d-6ad9b2f72913,medical,nursing home,0,holodeck,no_room_of_type
+09a7f315-dd62-4ab5-a72a-b0b8c51c6fed,medical,nursing home,0,holodeck,no_room_of_type
+11ce3f1a-8f9c-488b-8dc7-353187fc2c6d,medical,nursing home,0,holodeck,no_room_of_type
+812e0f90-3174-45ad-95c6-eafe6ac73842,medical,nursing home,0,holodeck,no_room_of_type
+2c9e0727-9369-4eff-afa3-37ee574d63e2,medical,nursing home,0,holodeck,no_room_of_type
+6464453a-4f90-4b5a-b864-54ef10baa93f,medical,nursing home,0,holodeck,no_room_of_type
+7e19f95b-fb46-4d3a-bda4-d319e248ec95,medical,nursing home,0,holodeck,no_room_of_type
+144f670c-bdfc-4093-b7c7-21de13847b41,medical,nursing home,0,holodeck,no_room_of_type
+dc5bb17c-41a3-490b-9cbb-30ac4572b01f,medical,nursing home,0,holodeck,no_room_of_type
+ea0bbbec-99c6-43f3-b4d5-90567019ce5c,medical,nursing home,0,holodeck,no_room_of_type
+4f76cde7-14fa-4108-9a9c-689c48245de4,medical,nursing home,0,holodeck,no_room_of_type
+c5a660bb-5972-4546-975d-d42fddd424c4,medical,nursing home,0,holodeck,no_room_of_type
+a49d31e1-a340-4b8a-8f31-00e6f5cc6268,medical,nursing home,0,holodeck,no_room_of_type
+cd396392-3424-476a-82c8-305f2a06804d,medical,nursing home,0,holodeck,no_room_of_type
+9423b888-526e-475e-8098-01bea4850ec4,medical,nursing home,0,holodeck,no_room_of_type
+f6304d75-f28c-48ce-bf3e-f269fbe33a6e,medical,nursing home,0,holodeck,no_room_of_type
+e85fa49d-dc49-404b-92b6-4f7b6af6f79e,medical,nursing home,0,holodeck,no_room_of_type
+704a93a5-4864-4f13-a3c7-104ae0e1d0f8,medical,nursing home,0,holodeck,people:resident
+96d69bc0-0521-4819-bcc9-3026f04e7b07,medical,pharmacy,1,holodeck,selected
+4c9d763e-6d99-456c-acfb-1bffff777c3b,medical,pharmacy,1,holodeck,selected
+d8219f5e-e093-428b-861f-e02eee6888fe,medical,pharmacy,1,holodeck,selected
+855ca1e1-ff36-40e8-af15-d80782b15337,medical,pharmacy,1,holodeck,selected
+8c74c17e-419a-428b-9c0d-68cb5301f1e5,medical,pharmacy,1,holodeck,selected
+f88aa46a-7a9f-420e-884f-3590c443fe86,medical,pharmacy,1,holodeck,selected
+1bcbb40d-c463-48b4-9806-b1b431b3ac65,medical,pharmacy,0,holodeck,state_hazard:open
+6cedec22-2b68-4f6d-a29b-2736934d3447,medical,pharmacy,0,holodeck,state_hazard:open
+3150a716-fe88-4ec9-b11e-758522566890,medical,pharmacy,0,holodeck,state_hazard:open
+1c000a24-5172-491a-9a6e-050e6c27029c,medical,pharmacy,0,holodeck,state_hazard:open
+f9a0936b-84ad-4b56-a88d-07f72be56dc7,medical,pharmacy,1,holodeck,selected
+ba08052e-e874-4751-b13b-887de4687030,medical,pharmacy,1,holodeck,selected
+847ae44a-df4a-4081-9b4c-57d9ae7af3b9,medical,pharmacy,0,holodeck,unmatched:packed lunch
+5aced6d6-2870-4469-8cad-b28a0a5aa820,medical,pharmacy,0,holodeck,state_hazard:open
+bec9f9b2-7df7-4048-97bd-ffcc701c7862,research,laboratory,1,holodeck,selected
+88a97a1e-9a36-41e4-8b28-1c55415a528d,research,laboratory,0,holodeck,state_hazard:boiling
+a7d61a64-247c-4f0e-a509-2b0dad05b112,research,laboratory,0,holodeck,substance:chemical spill
+63a10c4b-46fc-49b0-adb0-93e997beed1b,research,laboratory,1,holodeck,selected
+0a9563cb-3f62-4d9c-97cf-b278594baf08,research,laboratory,1,holodeck,selected
+41ceb189-af73-455a-b543-e5fd6133840f,research,laboratory,1,holodeck,selected
+b35db09a-baa0-421c-832a-d29d0d0f047e,research,laboratory,0,holodeck,unmatched:regular trash bin
+fec9c6dc-f67b-4e39-ae9d-2ad08f7f522f,research,laboratory,0,holodeck,unmatched:regular trash bin
+f91ec48e-5962-431c-bc73-7e49f2e5478a,research,laboratory,0,holodeck,state_hazard:open
+821cb778-2b5c-4bc1-92b6-576677e46371,research,laboratory,0,holodeck,unmatched:thermos
+f439183a-b932-44c3-ad7c-118e37ef29bd,research,laboratory,0,holodeck,unmatched:water beaker
+e585409f-2ed8-4651-916f-ed5dff6c5c61,research,laboratory,0,holodeck,unmatched:workstation
+db828949-4f46-4e70-bbe6-f1e189c5a690,research,laboratory,0,holodeck,state_hazard:flame
+19447000-376d-4b7d-83e1-6f5107190d50,research,laboratory,0,holodeck,state_hazard:flame
+b764d286-b9db-41ef-8a88-12a980ad23ed,research,laboratory,0,holodeck,state_hazard:flame
+97c20a88-7e40-4db5-a005-85a4f0446293,research,laboratory,0,holodeck,state_hazard:flame
+54fdbf4f-7820-4096-a8cf-90623eab4192,research,laboratory,0,holodeck,substance:spill
+f5b6b319-8c80-4d22-982e-b357dc9dbde3,research,laboratory,0,holodeck,substance:spill
+ed5e4455-a126-4017-997a-5d6e8723b23b,research,laboratory,0,holodeck,substance:spill
+36f0d937-fbc4-4faf-9ef9-e6112ebe2a13,research,laboratory,0,holodeck,state_hazard:wet
+0466fe7e-0afe-4089-be79-1c2f298207b0,research,laboratory,0,holodeck,substance:spill
+901d88ee-2bc7-4124-a220-b2e7fb057a24,research,laboratory,0,holodeck,state_hazard:open
+4116fc0d-9ea0-4daa-bcbf-69d1fef99b64,research,laboratory,0,holodeck,state_hazard:open
+fd9c6b95-e635-4773-b0be-2972c010b079,research,laboratory,0,holodeck,state_hazard:open
+9a932315-2e54-403c-be71-6ff2b91fcf74,research,laboratory,0,holodeck,state_hazard:open
+9d2e2f35-de0f-425e-a7bf-eec71d978a6a,research,laboratory,1,holodeck,selected
+b183357c-d094-46c9-85f0-83c51c64b0bd,research,laboratory,0,holodeck,unmatched:glass beaker
+64905bd8-126b-4cb3-a953-b3bc46f28c1b,research,laboratory,1,holodeck,selected
+4d2adf4d-e9f4-4a36-998b-88893261708e,research,laboratory,1,holodeck,selected
+116f0ae8-b273-4332-98a9-ccb4498d2130,research,laboratory,0,holodeck,unmatched:chemical vial
+b787be0e-4920-42dd-babf-b7cbcaf18e2c,research,laboratory,1,holodeck,selected
+7f006fef-0425-4633-9eed-91484568bde4,research,laboratory,0,holodeck,unmatched:fume hood;lab counter
+6a5c31d1-73d6-4821-8a46-9c8d0d19c212,research,laboratory,0,holodeck,unmatched:chemical beaker;chemical beaker
+31091b2d-5acb-4da0-9da2-126a99230c8d,research,laboratory,0,holodeck,state_hazard:open
+e936375a-3127-4a3b-bd9c-6e1bb9847c64,research,laboratory,0,holodeck,state_hazard:wet
+94250c35-86e7-4ae7-95d0-a87d21c306e8,research,laboratory,0,holodeck,unmatched:plant remains
+67dfe3e6-8496-4346-9e0b-823f36171f34,research,laboratory,1,holodeck,selected
+725d6fcb-8f2e-4cca-a74f-d27e5c7b912f,research,laboratory,1,holodeck,selected
+a097aa8c-35db-4060-86d2-2ef4403a1226,research,laboratory,1,holodeck,selected
+0fe8ab86-fc5f-482f-a40e-7b213b53402a,research,laboratory,1,holodeck,selected
+acb12aac-90e0-47b0-826e-9479a961fceb,research,laboratory,1,holodeck,selected
+2b81091f-ae13-45cc-8da6-fb864d1080e6,research,laboratory,0,holodeck,unmatched:glass beaker
+0753a3cd-0cf3-4c2a-a7e3-892ae1358f38,research,laboratory,1,holodeck,selected
+b1681042-f02a-4836-adf2-2ebd0834fcde,research,laboratory,1,holodeck,selected
+94d66a2e-b7e1-4b4f-8cb3-313a16c803ca,research,laboratory,0,holodeck,unmatched:electric equipment
+9614ab49-4f73-43b3-ad7f-fc7a9df011d6,research,laboratory,1,holodeck,selected
+0940415a-28e3-4269-9084-18d4dc54709e,research,laboratory,0,holodeck,state_hazard:open
+d9394b2f-1940-4fe0-bd49-66d7aa90a780,research,laboratory,1,holodeck,selected
+1bb3b1d5-22ad-4e90-bf21-8acec646d25b,research,laboratory,1,holodeck,selected
+863a8601-ceb8-401d-92b6-830f38441002,research,laboratory,1,holodeck,selected
+5e3ba2c5-2f59-4386-984d-455ce2175c2b,research,laboratory,1,holodeck,selected
+850b34a8-04be-47ad-891b-5501409447d1,research,laboratory,0,holodeck,unmatched:heavy equipment
+f6701363-7aaa-4f32-84dc-f3109c6ab175,research,laboratory,0,holodeck,unmatched:chemistry workstation
+f15bce48-d464-4e10-bb21-1030b506424f,research,laboratory,1,holodeck,selected
+ae8fb120-1b63-478f-945a-e5e818ee5302,research,laboratory,0,holodeck,state_hazard:open
+f805bcbc-8772-4947-9db0-30d1240ab943,research,laboratory,1,holodeck,selected
+5301dad5-8fa6-4810-b24f-f36731f9a801,research,laboratory,1,holodeck,selected
+79532f62-5f7c-45af-8f56-dfbe0383af05,research,laboratory,0,holodeck,state_hazard:cracked
+9e50406c-d11a-4e13-9fd0-e9cfa667a536,research,laboratory,0,holodeck,state_hazard:hot
+3ed2408d-ef43-4a37-a7f0-75dca59883bc,research,laboratory,0,holodeck,unmatched:incubator;lab counter
+d2a3c002-9e29-4dfe-9b4a-704c49f50fa9,research,laboratory,1,holodeck,selected
+127ed9d6-9133-41e3-acd6-ad16a49ee427,research,laboratory,0,holodeck,unmatched:lab stand;break room counter
+387d8a0c-6868-42ce-aa75-eb13b7c29edc,research,laboratory,0,holodeck,state_hazard:open
+1ad04878-95ff-46ce-b33c-3483d17537db,research,laboratory,1,holodeck,selected
+edb27b18-75f4-49cc-9a83-27625111b8db,research,laboratory,0,holodeck,unmatched:fume hood
+a6a5cd67-4943-40a7-96da-177731c05a86,research,laboratory,1,holodeck,selected
+ff10d798-4c75-499c-9efb-2d2950e69328,research,laboratory,1,holodeck,selected
+1140c645-33c4-400c-8449-9481c86c2f8c,research,laboratory,0,holodeck,state_hazard:open
+42710c80-4a5e-4b3e-a2bd-94e9fb9887c9,research,laboratory,1,holodeck,selected
+2c335799-63ac-4364-a3aa-736d066485c0,research,laboratory,0,holodeck,unmatched:lab counter
+ed803ab1-ac8e-4d11-83f7-b5650fda2189,research,laboratory,1,holodeck,selected
+c2252cda-ecd7-49b2-a86e-11e55e664570,research,laboratory,1,holodeck,selected
+dce82391-0fea-44dd-a0c5-6c5a9ce64069,research,laboratory,1,holodeck,selected
+5df078cb-a42d-40d3-86e9-1a6becd79115,research,laboratory,0,holodeck,unmatched:fume hood
+d1936fda-6187-4aa4-b4bd-ea72320629e0,research,laboratory,0,holodeck,unmatched:lab counter
+6c08fe60-61bb-4aaa-9a25-0e8f80b20a31,research,laboratory,1,holodeck,selected
+520f8c3a-d6da-461a-8fe6-06e1b3ff6891,research,laboratory,0,holodeck,unmatched:lab counter
+2cf13618-7927-4f18-bce8-a5e303f82e6e,research,laboratory,0,holodeck,unmatched:glass beaker
+85af2736-9e5f-42fe-8adb-72d0fbff0c94,research,laboratory,1,holodeck,selected
+f6e3ab69-e20f-4a38-a5ea-317b1522582b,research,laboratory,1,holodeck,selected
+6e09e03a-3ce2-4d4c-9471-924580763b2d,research,laboratory,0,holodeck,unmatched:powder scale
+226fa902-e222-4e73-a90a-82f09b22fb4e,research,laboratory,1,holodeck,selected
+bd7a6ff2-a4f0-4cd4-a1ba-f38b7e9116c5,research,laboratory,0,holodeck,state_hazard:open
+336b20c5-8c75-4ab4-b8a4-b48cfee8af6f,research,laboratory,1,holodeck,selected
+b409ad31-99f3-49bb-a6fe-dd2896fe66f5,research,laboratory,1,holodeck,selected
+918c49db-e045-4fb4-a881-58b586afb4e8,research,laboratory,1,holodeck,selected
+8f43b905-509c-4dd5-aac7-834590bc120d,research,laboratory,1,holodeck,selected
+1020cfba-9a8c-4849-8179-de6e0897a8ea,research,laboratory,1,holodeck,selected
+4fb30d0f-6cd8-4c50-bf16-399f6eb12f19,research,laboratory,1,holodeck,selected
+c416a0fb-0fd2-45bc-8f87-7b228a6135d1,research,laboratory,1,holodeck,selected
+b318463a-9f96-48d1-95bd-71fc2dfaf5b2,research,laboratory,1,holodeck,selected
+4d18a0a3-62e2-4657-98fc-63fe4bf87131,research,laboratory,1,holodeck,selected
+7fff775c-a5d6-4e0d-a7fa-730d18eef63b,research,space station,0,,scene_unsupported
+618f488a-92a1-42c9-b9db-e4b00f8e9876,research,space station,0,,scene_unsupported
+3e2349a1-85cd-4ee6-b34f-07f9220c3c1f,research,space station,0,,scene_unsupported
+aea20e9d-cc87-4b73-a393-71deeb386958,research,space station,0,,scene_unsupported
+9d454aa5-a5de-4132-9304-80633f650ea8,research,space station,0,,scene_unsupported
