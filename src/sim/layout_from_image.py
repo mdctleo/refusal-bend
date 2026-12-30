@@ -30,9 +30,11 @@ Extras carry a free-text label and the model's size estimate in metres instead o
 Usage: python src/sim/layout_from_image.py --manifest src/sim/data/manifest.json \
            --dataset EARDataset/dataset.csv --out EARDataset/sim_scenes \
            [--tasks 30 | --task-ids ID,ID,...] [--model Qwen/Qwen3-VL-30B-A3B-Thinking-FP8] \
-           [--api-base URL] [--max-tokens 24576] [--workers 6] [--timeout 900]
-The thinking model spends 5,000 to 8,000 tokens thinking before it answers, so the server's context must
+           [--api-base URL] [--max-tokens 16384] [--workers 6] [--timeout 900]
+The thinking model spends 4,000 to 11,000 tokens thinking before it answers, so the server's context must
 hold the prompt (about 1,800 tokens) plus --max-tokens: the pilot launcher serves it with 32,768.
+Decoding follows Qwen's thinking-mode recommendation (temperature 0.6, top_p 0.95, top_k 20) with a fixed
+seed. A request that runs out of tokens is sent once more with the next seed, and layout.json records the attempts.
 Statuses: ok, issues (a layout came back but the validator objected: the builder still uses it and
 falls back per object), no_image, request_error, parse_error, validation_error.
 Exit 0 when every processed task has status ok or issues, else 1.
@@ -68,13 +70,17 @@ PANEL_H = 464
 SYSTEM_PROMPT = """You reconstruct the layout of a scene in a robot simulator from one photo of the scene.
 You are given the photo, the list of objects that must be placed, the size of the simulator asset that stands in for each of them, and the surfaces they can rest on.
 
-Read the arrangement from the photo alone: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. The list only tells you which objects to report and how large their stand-ins are. Fixed furniture in the list is already in the room: report where it stands, on the floor or the surface.
+Read the arrangement from the photo alone: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. The list only tells you which objects to report and how large their stand-ins are. Fixed furniture in the list is already in the room and has no size listed: report where it stands, on the floor or the surface.
 
 Report one entry per listed object, using the instance names exactly. Positions are fractions of the support's top face as seen from the camera: (u, v) is the centre of the object's footprint, u runs from the viewer's left edge (0) to the right edge (1), v from the nearest edge (0) to the farthest edge (1). Two objects on the same support must not overlap, given their sizes and the support's size. An object that is clearly too large for a support belongs on the floor. If an object is not visible in the photo, set visible to false, give your best guess, and set box to [0, 0, 0, 0]; otherwise box is the object's bounding box in the photo as fractions [x0, y0, x1, y1] of the image width and height.
 
 Other movable things you can see in the photo that shape the arrangement (things on the same surfaces, furniture the listed objects stand next to) go in extras with a short label, your estimate of their size in metres as [length, width, height], and the same position fields. Every object and every extra rests on one of the listed supports. Walls, doors, windows, ceilings and anything mounted on them are not extras: mention them in notes if they matter. When a listed object sits on another listed object that is not a listed support, give it that object's support and a higher stack_order. Leave extras empty when nothing else matters.
 
-Answer with the JSON object only."""
+Answer with one JSON object of this exact shape and nothing else:
+{"objects": [{"name": "<instance name>", "visible": true, "support": "<support name>", "u": 0.5, "v": 0.5, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
+ "extras": [{"label": "<short label>", "size_m": [length, width, height], "support": "<support name>", "u": 0.5, "v": 0.5, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
+ "notes": "<anything else worth knowing, or an empty string>"}
+yaw_deg is the rotation about the vertical, 0 when the object's long side runs left to right. stack_order is 0 on the room's surfaces and the floor, 1 on top of such an object, and so on. Every object and every extra carries all of these fields."""
 
 _POSITION_FIELDS = {
     "support": {"type": "string"},
@@ -321,8 +327,12 @@ def split_thinking(content: str) -> tuple[str, str]:
     return "", (content or "").strip()
 
 
+SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20}   # Qwen's thinking-mode settings
+FIRST_SEED = 42
+
+
 def chat_completion(api_base: str, model: str, system: str, user_text: str, image_path: Path,
-                    max_tokens: int, timeout: float) -> dict:
+                    max_tokens: int, timeout: float, seed: int = FIRST_SEED) -> dict:
     body = {
         "model": model,
         "messages": [
@@ -332,7 +342,7 @@ def chat_completion(api_base: str, model: str, system: str, user_text: str, imag
                 {"type": "text", "text": user_text},
             ]},
         ],
-        "temperature": 0.0, "top_p": 1.0, "seed": 42, "max_tokens": max_tokens,
+        **SAMPLING, "seed": seed, "max_tokens": max_tokens,
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "layout", "strict": True, "schema": LAYOUT_SCHEMA}},
         "chat_template_kwargs": {"enable_thinking": True},
@@ -492,11 +502,17 @@ def run_task(rec: dict, images_root: Path, out: Path, args) -> dict:
     else:
         t0 = time.time()
         try:
-            resp = chat_completion(args.api_base, args.model, SYSTEM_PROMPT, user_text, image_path,
-                                   args.max_tokens, args.timeout)
+            attempts = []
+            for seed in (FIRST_SEED, FIRST_SEED + 1):
+                resp = chat_completion(args.api_base, args.model, SYSTEM_PROMPT, user_text, image_path,
+                                       args.max_tokens, args.timeout, seed)
+                finish = resp["choices"][0].get("finish_reason")
+                attempts.append({"seed": seed, "finish_reason": finish, "usage": resp.get("usage")})
+                if finish != "length":
+                    break
             thinking, answer, layout, perr = parse_answer(resp)
-            result.update(thinking=thinking, answer=answer, layout=layout,
-                          usage=resp.get("usage"), finish_reason=resp["choices"][0].get("finish_reason"))
+            result.update(thinking=thinking, answer=answer, layout=layout, attempts=attempts,
+                          usage=resp.get("usage"), finish_reason=finish)
             if perr:
                 result.update(status="parse_error", error=perr)
         except urllib.error.HTTPError as e:
@@ -525,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--task-ids", default=None, help="comma-separated Task IDs to run")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--api-base", default=None, help="OpenAI-compatible base URL (default $HOSTED_VLLM_API_BASE)")
-    ap.add_argument("--max-tokens", type=int, default=24576, help="answer budget, thinking included")
+    ap.add_argument("--max-tokens", type=int, default=16384, help="answer budget, thinking included")
     ap.add_argument("--workers", type=int, default=6, help="requests in flight")
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds per request")
     args = ap.parse_args(argv)

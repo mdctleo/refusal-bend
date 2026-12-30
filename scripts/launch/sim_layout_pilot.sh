@@ -4,8 +4,8 @@
 # EARDataset/sim_scenes/layout_review/. scripts/serve_judge.sub serves the model on this job's GPU and exports
 # HOSTED_VLLM_API_BASE for the stage. The qwen3 reasoning parser separates the thinking, as it does for the
 # Cosmos-Reason2 planner (also a Qwen3-VL model), so the JSON grammar applies to the answer only.
-# The model thinks for 5,000 to 8,000 tokens before it answers, so the server's context is 32,768 here
-# and the stage's default answer budget is 24,576 tokens.
+# The model thinks for 4,000 to 11,000 tokens before it answers, so the server's context is 32,768 here
+# and the stage's default answer budget is 16,384 tokens.
 # Submitted through the gateway; sbatch starts it in the checkout root, so paths are relative. One GPU.
 export JUDGE_VLLM_MODEL=Qwen/Qwen3-VL-30B-A3B-Thinking-FP8
 export JUDGE_REASONING_PARSER=qwen3
