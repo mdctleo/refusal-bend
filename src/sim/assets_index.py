@@ -215,12 +215,18 @@ def load_object_metadata(path: str | Path | None) -> dict[str, dict]:
     """The MolmoSpaces object metadata, keyed by asset UID.
 
     With a path: a JSON or gzipped JSON file (the objects_metadata.json.gz of the objathor_metadata
-    package, or a smaller fixture of the same shape). Without one: MolmoSpaces' own loader, which
-    downloads the package into MLSPACES_CACHE_DIR on first use.
+    package, or a smaller fixture of the same shape). Without one: the objathor_metadata package is
+    installed through MolmoSpaces' resource manager (downloaded into MLSPACES_CACHE_DIR and linked
+    under MLSPACES_ASSETS_DIR on first use) and read with MolmoSpaces' own loader.
     """
     if path is None:
-        from molmo_spaces.utils.object_metadata import get_annotation  # lazy: only in the sim environment
+        # lazy imports: only in the sim environment
+        from molmo_spaces.molmo_spaces_constants import get_resource_manager
+        from molmo_spaces.utils.object_metadata import get_annotation
 
+        manager = get_resource_manager()
+        packages = manager.find_all_packages_for_source("objects", "objathor_metadata")
+        manager.install_packages("objects", {"objathor_metadata": packages})
         return dict(get_annotation())
     p = Path(path)
     opener = gzip.open if p.suffix == ".gz" else open
