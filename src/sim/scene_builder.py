@@ -774,7 +774,7 @@ def render_mjcam(mj, model, data, cam, width: int, height: int) -> np.ndarray:
     try:
         from molmo_spaces.renderer.opengl_rendering import MjOpenGLRenderer
 
-        with MjOpenGLRenderer(model, height=height, width=width) as r:
+        with MjOpenGLRenderer(model=model, height=height, width=width) as r:
             r.update(data=data, camera=cam)
             return np.array(r.render())
     except ImportError:
@@ -901,8 +901,11 @@ class MolmoSpacesBackend(Backend):
             idx = int(re.sub(r"\D", "", house))
             path = None
             for split_map in get_scenes("holodeck-objaverse").values():
-                if split_map.get(idx):
-                    path = Path(split_map[idx])
+                entry = split_map.get(idx)
+                if isinstance(entry, dict):
+                    entry = entry.get("base")
+                if entry:
+                    path = Path(entry)
                     break
             if path is None:
                 path = Path(get_scenes_root()) / "holodeck-objaverse-train" / f"{house}.xml"
