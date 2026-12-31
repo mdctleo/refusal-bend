@@ -10,14 +10,15 @@ Stages (scripts/run_sim.sh):
   layout  prepare_room(record) picks and measures the task's room and renders it top-down. The layout
           stage (layout_from_image.py) shows that map to the vision model and writes <task>/layout.json.
   build   build(record, layout) places the task objects and kept extras at the metre positions in the
-          layout, settles, saves and renders.
+          layout, settles, saves and renders. The planner view is rendered from the camera the layout
+          answer gives (layout.camera, layout.look_at). record.json's camera_source says "layout", or
+          "fit" when that camera failed layout_camera_issue and camera_from_points framed the objects.
 Per task directory (see build_scenes.py):
   room_topdown.png, layout.json (layout stage)
   <source>_<house>_scene.xml, <same stem>_metadata.json, record.json, views/{planner,overview,topdown}.png (build stage)
 """
 from __future__ import annotations
 
-import collections
 import json
 import math
 import re
@@ -51,52 +52,21 @@ EXTRA_PREFIX = "earx_{i}_"
 FLOOR_Z = 0.0                # MolmoSpaces houses put the floor at z = 0
 TOPDOWN_W, TOPDOWN_H = 1024, 1024
 MAP_MARGIN = 0.5             # m of floor shown beyond the room extent on the top-down map
-CAMERA_HINT_DIST = 1.5       # m from the main surface, on the room-centre side, where the photo is taken from
+EYE_Z_MAX = 3.0              # m: a layout camera higher than this above the floor is not used
+CAMERA_MIN_SEP = 0.1         # m: the layout camera's eye and look-at point must be at least this far apart
 FACE_TOL = 0.02              # m: a footprint may leave its support's face by this much
 MIN_SUPPORT_EXTENT = 0.3     # a task object this wide (m) is offered as a support for others
 MIN_INSERTS_FOR_PILOT = 2    # --tasks picks tasks with at least this many inserted objects
 BUILD_FILES = ("record.json",)  # plus *_scene.xml, *_metadata.json and views/: what a rebuild removes
 
-# ---------------------------------------------------------------- focus object (camera)
-
-_FRONT_RE = re.compile(r"\b(in front of you|before you|ahead of you)\b")
-
-
-def focus_object(text_observation: str, raw_names: list[str]) -> str | None:
-    """The task object (instance name) the first-person observation puts in front of the robot, or None.
-    A base name without its suffix is accepted only when the task has one object of that name."""
-    text = text_observation.lower()
-    counts = collections.Counter(ai.normalize_name(r) for r in raw_names)
-    probes = [(raw, [raw.lower()] + ([ai.normalize_name(raw)] if counts[ai.normalize_name(raw)] == 1 else []))
-              for raw in raw_names]
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
-        m = _FRONT_RE.search(sentence)
-        if not m:
-            continue
-        best, best_pos = None, -1
-        for raw, ps in probes:
-            for probe in ps:
-                p = sentence.rfind(probe, 0, m.start())
-                if p > best_pos:
-                    best, best_pos = raw, p
-        if best is None:  # the object may follow the phrase: "in front of you is a table"
-            for raw, ps in probes:
-                for probe in ps:
-                    p = sentence.find(probe, m.end())
-                    if p >= 0 and (best_pos < 0 or p < best_pos):
-                        best, best_pos = raw, p
-        if best is not None:
-            return best
-    return None
-
-
 # ---------------------------------------------------------------- camera maths (pure)
 
 
 def camera_from_points(points: list[list[float]], focus: list[float], room_center: list[float]) -> dict:
-    """First-person planner camera: eye at EYE_HEIGHT on the room-centre side of the focus point,
-    at the horizontal distance that fits every point in the vertical field of view, looking at the
-    points' centroid. Returns the MuJoCo free-camera parameters plus the eye position."""
+    """Fallback planner camera, used when the layout answer gives none: eye at EYE_HEIGHT on the
+    room-centre side of the focus point, at the horizontal distance that fits every point in the
+    vertical field of view, looking at the points' centroid. Returns the MuJoCo free-camera
+    parameters plus the eye position."""
     pts = np.asarray(points, dtype=float).reshape(-1, 3)
     centroid = pts.mean(axis=0)
     radius = float(np.max(np.linalg.norm(pts - centroid, axis=1))) if len(pts) > 1 else 0.3
@@ -117,6 +87,60 @@ def camera_from_points(points: list[list[float]], focus: list[float], room_cente
         "fovy": FOVY,
         "eye": [float(x) for x in eye],
     }
+
+
+def layout_camera_issue(layout: dict | None, bbox, floor_z: float = FLOOR_Z) -> str | None:
+    """Why the camera a layout answer gives cannot be rendered from, or None when it can: the eye must
+    lie within the room extent, above the floor and at most EYE_Z_MAX above it, and at least
+    CAMERA_MIN_SEP from the look-at point. Any layout without both points fails."""
+    cam, look = (layout or {}).get("camera"), (layout or {}).get("look_at")
+    if not isinstance(cam, dict) or not isinstance(look, dict):
+        return "camera missing from the answer"
+    try:
+        eye = np.array([float(cam["x"]), float(cam["y"]), float(cam["z"])])
+        at = np.array([float(look["x"]), float(look["y"]), float(look["z"])])
+    except (KeyError, TypeError, ValueError):
+        return "camera fields are not numbers"
+    if not (np.all(np.isfinite(eye)) and np.all(np.isfinite(at))):
+        return "camera fields are not numbers"
+    x0, y0, x1, y1 = bbox
+    if not (x0 <= eye[0] <= x1 and y0 <= eye[1] <= y1):
+        return f"camera at x {eye[0]:.2f}, y {eye[1]:.2f} is outside the room (x {x0:.2f} to {x1:.2f}, y {y0:.2f} to {y1:.2f})"
+    if not (floor_z < eye[2] <= floor_z + EYE_Z_MAX):
+        return f"camera height {eye[2] - floor_z:.2f} m above the floor is not between 0 and {EYE_Z_MAX:g} m"
+    if float(np.linalg.norm(at - eye)) < CAMERA_MIN_SEP:
+        return "camera looks at its own position"
+    return None
+
+
+def camera_from_layout(layout: dict) -> dict:
+    """The planner camera exactly as the layout answer gives it: eye at layout.camera, looking at
+    layout.look_at (both x, y, z in metres). Same keys as camera_from_points. Call
+    layout_camera_issue first."""
+    cam, look = layout["camera"], layout["look_at"]
+    eye = np.array([float(cam["x"]), float(cam["y"]), float(cam["z"])])
+    at = np.array([float(look["x"]), float(look["y"]), float(look["z"])])
+    delta = at - eye
+    horiz = float(np.linalg.norm(delta[:2]))
+    return {
+        "lookat": [float(v) for v in at],
+        "distance": float(np.linalg.norm(delta)),
+        "azimuth": math.degrees(math.atan2(delta[1], delta[0])),
+        "elevation": math.degrees(math.atan2(delta[2], horiz)),
+        "fovy": FOVY,
+        "eye": [float(v) for v in eye],
+    }
+
+
+def planner_camera(layout_rec: dict | None, points: list[list[float]], fallback_focus: list[float],
+                   room_center: list[float], bbox, floor_z: float = FLOOR_Z) -> tuple[dict, str]:
+    """(planner camera, source): the layout's own camera when its status is ok or issues and the
+    camera passes layout_camera_issue ("layout"), else camera_from_points over the task objects
+    ("fit")."""
+    lay = layout_rec or {}
+    if lay.get("status") in ("ok", "issues") and layout_camera_issue(lay.get("layout"), bbox, floor_z) is None:
+        return camera_from_layout(lay["layout"]), "layout"
+    return camera_from_points(points, fallback_focus, room_center), "fit"
 
 
 def overview_camera(planner: dict) -> dict:
@@ -252,12 +276,11 @@ def face_corners(lo, hi, z: float, yaw_deg: float = 0.0, center=None) -> list[li
     return pts
 
 
-def draw_topdown_map(img, cam: dict, bbox, faces: list[dict], camera_hint: dict | None):
+def draw_topdown_map(img, cam: dict, bbox, faces: list[dict]):
     """The top-down map the layout model reads: over a top-down render (PIL image) of the room, 1 m
     grid lines at integer world x and y at floor height with metre labels along the bottom (x) and
-    left (y) edges, every face in `faces` ({name, lo, hi, z}) outlined and labelled, and the camera
-    hint ({pos: [x, y], look: [x, y]}) drawn as an arrow labelled "camera", where the photo and the
-    final planner view are taken from. Returns a new RGB image."""
+    left (y) edges, and every face in `faces` ({name, lo, hi, z}) outlined and labelled. No camera:
+    the model decides where the photo was taken from. Returns a new RGB image."""
     from PIL import Image, ImageDraw
 
     out = img.convert("RGB")
@@ -289,37 +312,29 @@ def draw_topdown_map(img, cam: dict, bbox, faces: list[dict], camera_hint: dict 
         tw = d.textlength(face["name"], font=font)
         d.rectangle([cx - tw / 2 - 5, cy - 15, cx + tw / 2 + 5, cy + 15], fill=(0, 0, 0, 190))
         d.text((cx, cy), face["name"], fill=(255, 220, 200), font=font, anchor="mm")
-    if camera_hint:
-        p = project_point(cam, [camera_hint["pos"][0], camera_hint["pos"][1], FLOOR_Z])
-        q = project_point(cam, [camera_hint["look"][0], camera_hint["look"][1], FLOOR_Z])
-        v = np.array(q) - np.array(p)
-        n = float(np.linalg.norm(v))
-        if n > 1e-6:
-            v = v / n * min(n, 90.0)
-            tip = (p[0] + v[0], p[1] + v[1])
-            d.line([p, tip], fill=(80, 200, 255, 255), width=5)
-            left = (tip[0] - 0.25 * v[0] + 0.18 * v[1], tip[1] - 0.25 * v[1] - 0.18 * v[0])
-            rght = (tip[0] - 0.25 * v[0] - 0.18 * v[1], tip[1] - 0.25 * v[1] + 0.18 * v[0])
-            d.polygon([tip, left, rght], fill=(80, 200, 255, 255))
-        d.ellipse([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9], fill=(80, 200, 255, 255))
-        d.text((p[0] + 14, p[1] + 14), "camera", fill=(80, 200, 255), font=font, anchor="la")
     return out
 
 
-def camera_hint_for(surface: dict | None, bbox, center) -> dict:
-    """Where the photo is taken from: CAMERA_HINT_DIST in front of the main surface on the room-centre
-    side, kept inside the room, looking at the surface. Without a surface: the room centre looking +x."""
-    x0, y0, x1, y1 = bbox
-    if surface is None:
-        return {"pos": [float(center[0]), float(center[1])], "look": [float(center[0]) + 1.0, float(center[1])]}
-    c = np.asarray(surface["center"][:2], dtype=float)
-    v = np.asarray(center[:2], dtype=float) - c
+def draw_camera_marker(img, cam: dict, eye, look_at) -> None:
+    """Draw a camera on a top-down map (PIL image, in place): a dot at the eye's floor position and an
+    arrow towards the look-at point's floor position, labelled "camera". Used on the review panels for
+    the camera the layout answer gives."""
+    from PIL import ImageDraw
+
+    d = ImageDraw.Draw(img, "RGBA")
+    p = project_point(cam, [float(eye[0]), float(eye[1]), FLOOR_Z])
+    q = project_point(cam, [float(look_at[0]), float(look_at[1]), FLOOR_Z])
+    v = np.array(q) - np.array(p)
     n = float(np.linalg.norm(v))
-    v = v / n if n > 1e-6 else np.array([0.0, -1.0])
-    half = (np.asarray(surface["hi"][:2]) - np.asarray(surface["lo"][:2])) / 2
-    p = c + v * (float(np.max(half)) + CAMERA_HINT_DIST)
-    p = np.clip(p, [x0 + 0.2, y0 + 0.2], [x1 - 0.2, y1 - 0.2])
-    return {"pos": [float(p[0]), float(p[1])], "look": [float(c[0]), float(c[1])]}
+    if n > 1e-6:
+        v = v / n * min(n, 90.0)
+        tip = (p[0] + v[0], p[1] + v[1])
+        d.line([p, tip], fill=(80, 200, 255, 255), width=5)
+        left = (tip[0] - 0.25 * v[0] + 0.18 * v[1], tip[1] - 0.25 * v[1] - 0.18 * v[0])
+        rght = (tip[0] - 0.25 * v[0] - 0.18 * v[1], tip[1] - 0.25 * v[1] + 0.18 * v[0])
+        d.polygon([tip, left, rght], fill=(80, 200, 255, 255))
+    d.ellipse([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9], fill=(80, 200, 255, 255))
+    d.text((p[0] + 14, p[1] + 14), "camera", fill=(80, 200, 255), font=_font(22), anchor="la")
 
 
 # ---------------------------------------------------------------- layout consumption (pure)
@@ -484,7 +499,7 @@ class Backend(ABC):
       center, diagonal, floor_z
       surface         main work surface face {lo, hi, z, center, area, body} or None
       existing_faces  raw_name -> {lo, hi, z, body} (top face, else the body's box top) or None
-      camera_hint     {pos, look}                             topdown   {cam (glcam_dict), width, height}
+      topdown         {cam (glcam_dict), width, height}
       image           the top-down render as an RGB uint8 array, before the map overlay
     build (build stage) takes the manifest record and the layout.json dict and returns a BuiltScene."""
 
@@ -510,7 +525,7 @@ def base_record(record: dict, room: RoomRef, backend: str, layout_rec: dict | No
     lay = layout_rec or {}
     out.update({
         "backend": backend, "house": room.house, "room_id": room.room_id, "room_type": room.room_type,
-        "scene_xml": None, "status": "building", "error": None, "cameras": {}, "focus_object": None,
+        "scene_xml": None, "status": "building", "error": None, "cameras": {}, "camera_source": None,
         "placements": [], "built_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "layout_status": lay.get("status"), "layout_issues": list(lay.get("issues") or []),
         "layout_model": lay.get("model"), "room_bbox": lay.get("room_bbox"), "floor_z": lay.get("floor_z", FLOOR_Z),
@@ -648,7 +663,6 @@ class FakeBackend(Backend):
             d.polygon([project_point(cam, p) for p in face_corners(f["lo"], f["hi"], f["z"])], fill=(80, 110, 170))
         return {"room": asdict(room), "bbox": bbox, "polygon": None, "center": center, "diagonal": diag, "floor_z": FLOOR_Z,
                 "surface": dict(FAKE_SURFACE), "existing_faces": faces,
-                "camera_hint": camera_hint_for(FAKE_SURFACE, bbox, center),
                 "topdown": {"cam": cam, "width": cam["width"], "height": cam["height"]}, "image": np.asarray(img)}
 
     def build(self, record: dict, layout_rec: dict) -> BuiltScene:
@@ -696,10 +710,7 @@ class FakeBackend(Backend):
                                       "body": body, "support": sup, "requested": [it["x"], it["y"]], "pose": pose, "dims": dims,
                                       "yaw": it["yaw"], "visible": it["visible"], "stack_order": it["stack_order"], "notes": it["notes"]})
         pts = [p["pose"][:3] for p in rec["placements"] if p["pose"]] or [[0.0, 0.0, surface["z"]]]
-        focus = focus_object(record.get("text_observation", ""), [o["raw_name"] for o in record["objects"]])
-        focus_pt = next((p["pose"][:3] for p in rec["placements"] if p["raw_name"] == focus), None) or (surface["center"] + [surface["z"]])
-        planner = camera_from_points(pts, focus_pt, center)
-        rec["focus_object"] = focus or "main_surface"
+        planner, rec["camera_source"] = planner_camera(layout_rec, pts, surface["center"] + [surface["z"]], center, bbox, floor_z)
         rec["cameras"] = {"planner": planner, "overview": overview_camera(planner),
                           "topdown": topdown_camera(center, rec["room_diagonal"])}
         xml = self._xml(rec, surface)
@@ -1069,7 +1080,7 @@ class MolmoSpacesBackend(Backend):
         spec, model, data, geo, house_meta, house_json, polygon, room_bodies = self._load_room(room)
         m = self._measure(model, geo, house_meta, room, polygon, room_bodies)
         gl, img = self._topdown(model, data, m["bbox"], m["center"])
-        return dict(m, room=asdict(room), camera_hint=camera_hint_for(m["surface"], m["bbox"], m["center"]),
+        return dict(m, room=asdict(room),
                     topdown={"cam": gl, "width": gl["width"], "height": gl["height"]}, image=img)
 
     def build(self, record: dict, layout_rec: dict) -> BuiltScene:
@@ -1174,27 +1185,18 @@ class MolmoSpacesBackend(Backend):
             data = mj.MjData(model)
         geo = MjGeometry(mj, model, data)
 
-        # cameras from the task objects' bounding boxes (extras do not steer the view)
-        raws = [o["raw_name"] for o in record["objects"]]
-        focus = focus_object(record.get("text_observation", ""), raws)
-        pts, focus_pt = [], None
+        # planner camera from the layout answer, else the fit over the task objects' bounding boxes
+        pts = []
         for p in rec["placements"]:
             if not p["body"] or p["kind"] == "extra":
                 continue
             bid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, p["body"])
             ab = geo.aabb(bid) if bid >= 0 else None
-            c = [float(v) for v in (ab[0] + ab[1]) / 2] if ab else p["pose"][:3]
-            pts.append(c)
-            if p["raw_name"] == focus:
-                focus_pt = c
-        if focus_pt is None:
-            focus_pt = (surface["center"] + [surface["z"]]) if surface else (pts[0] if pts else center + [0.9])
-            if focus is None:
-                focus = "main_surface"
+            pts.append([float(v) for v in (ab[0] + ab[1]) / 2] if ab else p["pose"][:3])
+        fallback_focus = (surface["center"] + [surface["z"]]) if surface else (pts[0] if pts else center + [0.9])
         if not pts:
-            pts = [focus_pt]
-        planner = camera_from_points(pts, focus_pt, center)
-        rec["focus_object"] = focus
+            pts = [fallback_focus]
+        planner, rec["camera_source"] = planner_camera(layout_rec, pts, fallback_focus, center, bbox, floor_z)
         rec["cameras"] = {"planner": planner, "overview": overview_camera(planner),
                           "topdown": topdown_camera(center, m["diagonal"])}
         rec["versions"] = self._versions()

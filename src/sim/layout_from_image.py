@@ -6,9 +6,11 @@ is the only description of the room. The build stage (scene_builder.py) places a
 
 Per task, in order: the backend picks the room with the existing room-choice code, loads it, measures
 the room extent, the main work surface and the top face of every existing task object, and renders it
-straight down (prepare_room). The grid, labels and a camera arrow are drawn over the render and saved
-as <out>/<task_id>/room_topdown.png. The prompt then carries the photo, that map, the task objects
+straight down (prepare_room). The grid and labels are drawn over the render and saved as
+<out>/<task_id>/room_topdown.png. The prompt then carries the photo, that map, the task objects
 with the footprint of the asset matched to each, and the supports with their measured extents.
+The model decides where in the room the photo was taken from (camera and look_at, in metres) and
+places the objects in that frame. The build stage renders the planner view from that camera.
 Objects the model sees beyond the task's list come back as extras. An extra is kept when an asset
 category equals its label or its head noun, otherwise it is dropped (recorded).
 
@@ -19,6 +21,8 @@ annotated with the asset match), the validation issues and the request attempts.
 contact sheets of 12 and summary.csv.
 
 Coordinates returned by the model (see SYSTEM_PROMPT):
+  camera       {x, y, z} where the photo was taken from, map metres, z above the floor (floor at 0)
+  look_at      {x, y, z} the point the photo looks at, same frame
   support      a task object (instance name), "surface" (the main work surface) or "floor"
   x, y         centre of the object's footprint in the map's metre frame (simulator world x, y)
   yaw_deg      rotation about the vertical, 0 = the object's long side runs along the map's x axis
@@ -62,8 +66,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import assets_index as ai
-from scene_builder import (FACE_TOL, FLOOR_Z, MIN_SUPPORT_EXTENT, draw_topdown_map, face_corners, make_backend, norm_key,
-                           object_dims, project_point, rect_of, select_tasks, task_objects)
+from scene_builder import (FACE_TOL, FLOOR_Z, MIN_SUPPORT_EXTENT, draw_camera_marker, draw_topdown_map, face_corners,
+                           layout_camera_issue, make_backend, norm_key, object_dims, project_point, rect_of, select_tasks,
+                           task_objects)
 
 DEFAULT_MODEL = "Qwen/Qwen3-VL-30B-A3B-Thinking-FP8"
 SHEET_COLS, SHEET_ROWS = 3, 4
@@ -72,16 +77,20 @@ MAP_FILE = "room_topdown.png"
 
 SYSTEM_PROMPT = """You reconstruct the layout of a scene in a robot simulator from one photo of the scene and a top-down map of the simulator room that stands in for it.
 
-You are given, in this order: (1) the photo, (2) the map of the room seen from straight above, with a 1 m grid labelled in metres (x grows to the right, y grows towards the top of the map), the room's main work surface outlined and labelled "surface", the fixed furniture that belongs to the task outlined and labelled with its instance name, and a "camera" arrow showing where the photo was taken from and which way it looks, (3) the list of objects to place, with the size of the simulator asset that stands in for each, and (4) the supports an object may rest on, with their extents in map metres.
+You are given, in this order: (1) the photo, (2) the map of the room seen from straight above, with a 1 m grid labelled in metres (x grows to the right, y grows towards the top of the map), the room's main work surface outlined and labelled "surface" and the fixed furniture that belongs to the task outlined and labelled with its instance name, (3) the list of objects to place, with the size of the simulator asset that stands in for each, and (4) the supports an object may rest on, with their extents in map metres and the height of their tops.
 
-Read the arrangement from the photo: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. Then transfer it into the room on the map as seen from the camera arrow: what is on the left in the photo is to the camera's left in the room, what is close to the viewer in the photo is close to the arrow on the map, what is far is far from it. Keep each object within its support's extent. Two objects on the same support must not overlap, given their sizes. An object that is clearly too large for a support belongs on the floor. Fixed furniture is already in the room where the map shows it: report its support and its own map position as drawn.
+First decide where in the room the photo was taken from: the camera is a point in the room (x, y on the map, z its height above the floor, which is at 0), and look_at is the point it looks at (x, y, z), so that the furniture and surfaces you see in the photo lie in front of the camera at the distance and from the side the photo shows. Heights: use the listed support tops as references, for instance a camera at standing height looks slightly down at a counter top.
+
+Read the arrangement from the photo: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. Then transfer it into the room on the map as seen from your camera: what is on the left in the photo is to the camera's left in the room, what is close to the viewer in the photo is close to the camera on the map, what is far is far from it. Keep each object within its support's extent. Two objects on the same support must not overlap, given their sizes. An object that is clearly too large for a support belongs on the floor. Fixed furniture is already in the room where the map shows it: report its support and its own map position as drawn.
 
 Report one entry per listed object, using the instance names exactly. x and y are map coordinates in metres of the centre of the object's footprint. yaw_deg is the rotation about the vertical: 0 when the object's long side runs along the map's x axis, 90 when it runs along the y axis. stack_order is 0 on the room's surfaces and the floor, 1 on top of such an object, and so on. If an object is not visible in the photo, set visible to false, give your best guess, and set box to [0, 0, 0, 0]. Otherwise box is the object's bounding box in the photo as fractions [x0, y0, x1, y1] of the image width and height.
 
 Other movable things you can see in the photo that shape the arrangement (things on the same surfaces, furniture the listed objects stand next to) go in extras with a short label, your estimate of their size in metres as [length, width, height], and the same position fields. Every object and every extra rests on one of the listed supports. Walls, doors, windows, ceilings and anything mounted on them are not extras: mention them in notes if they matter. When a listed object sits on another listed object, give it that object's instance name as support and a higher stack_order. Leave extras empty when nothing else matters.
 
 Answer with one JSON object of this exact shape and nothing else:
-{"objects": [{"name": "<instance name>", "visible": true, "support": "<support name>", "x": 1.5, "y": 2.0, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
+{"camera": {"x": 1.0, "y": 2.0, "z": 1.4},
+ "look_at": {"x": 2.5, "y": 2.0, "z": 0.9},
+ "objects": [{"name": "<instance name>", "visible": true, "support": "<support name>", "x": 1.5, "y": 2.0, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
  "extras": [{"label": "<short label>", "size_m": [length, width, height], "support": "<support name>", "x": 1.5, "y": 2.0, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
  "notes": "<anything else worth knowing, or an empty string>"}
 Every object and every extra carries all of these fields."""
@@ -98,16 +107,20 @@ _OBJECT_FIELDS = {"name": {"type": "string"}, "visible": {"type": "boolean"}, **
 _EXTRA_FIELDS = {"label": {"type": "string"},
                  "size_m": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                  **_POSITION_FIELDS}
+_POINT_FIELDS = {"x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}
+_POINT = {"type": "object", "properties": _POINT_FIELDS, "required": list(_POINT_FIELDS), "additionalProperties": False}
 LAYOUT_SCHEMA = {
     "type": "object",
     "properties": {
+        "camera": _POINT,
+        "look_at": _POINT,
         "objects": {"type": "array", "items": {"type": "object", "properties": _OBJECT_FIELDS,
                                                "required": list(_OBJECT_FIELDS), "additionalProperties": False}},
         "extras": {"type": "array", "items": {"type": "object", "properties": _EXTRA_FIELDS,
                                               "required": list(_EXTRA_FIELDS), "additionalProperties": False}},
         "notes": {"type": "string"},
     },
-    "required": ["objects", "extras", "notes"],
+    "required": ["camera", "look_at", "objects", "extras", "notes"],
     "additionalProperties": False,
 }
 
@@ -172,10 +185,6 @@ def build_user_text(rec: dict, supports: dict, prep: dict) -> str:
         else:
             lines.append(f"- {name}: movable object, about {s['length']:.2f} m by {s['width']:.2f} m, "
                          f"{s['height']:.2f} m tall, wherever you place it")
-    ch = prep.get("camera_hint")
-    if ch:
-        lines += ["", f"The photo was taken from about x={ch['pos'][0]:.1f}, y={ch['pos'][1]:.1f} on the map, "
-                      f"looking towards x={ch['look'][0]:.1f}, y={ch['look'][1]:.1f} (the camera arrow)."]
     lines += ["", "Return one entry per object listed above, using the instance names exactly. "
               "Anything else you see that shapes the arrangement goes in extras."]
     return "\n".join(lines)
@@ -189,6 +198,14 @@ def check_shape(layout) -> str | None:
     never produce one, but a layout that fails here must not reach validate() or the drawing code."""
     if not isinstance(layout, dict):
         return "answer is not a JSON object"
+    for key in ("camera", "look_at"):
+        pt = layout.get(key)
+        if not isinstance(pt, dict):
+            return f"{key} is not an object"
+        for f in _POINT_FIELDS:
+            v = pt.get(f)
+            if not (isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)):
+                return f"{key}.{f} is not a number"
     for key, fields in (("objects", _OBJECT_FIELDS), ("extras", _EXTRA_FIELDS)):
         items = layout.get(key)
         if not isinstance(items, list):
@@ -240,6 +257,11 @@ def validate(layout: dict, rec: dict, supports: dict) -> list[str]:
     still uses a layout with warnings, falling back per object, so these are for the review, not a
     rejection."""
     issues: list[str] = []
+    floor = supports.get("floor") or {}
+    if floor.get("lo") and floor.get("hi"):
+        cam_issue = layout_camera_issue(layout, [*floor["lo"], *floor["hi"]], float(floor.get("z", FLOOR_Z)))
+        if cam_issue:
+            issues.append(cam_issue)
     objs = task_objects(rec)
     expected = {norm_key(o["raw_name"]): o for o in objs}
     existing_keys = {norm_key(o["raw_name"]) for o in objs if o["kind"] == "existing"}
@@ -418,8 +440,8 @@ def draw_boxes(img: Image.Image, layout: dict | None) -> Image.Image:
 def draw_layout_on_map(map_img: Image.Image, cam: dict, layout: dict | None, rec: dict, supports: dict) -> Image.Image:
     """The answered footprints over the room map: inserted task objects blue when visible and grey when
     not, kept extras light grey, dropped extras not drawn, each at its metre position turned by its yaw
-    and sized by its asset (or the model's estimate for an extra). Existing furniture is already
-    outlined on the map and is not drawn again."""
+    and sized by its asset (or the model's estimate for an extra), and the answered camera as a dot
+    and arrow. Existing furniture is already outlined on the map and is not drawn again."""
     out = map_img.convert("RGB").copy()
     d = ImageDraw.Draw(out, "RGBA")
     lay = layout or {}
@@ -444,6 +466,12 @@ def draw_layout_on_map(map_img: Image.Image, cam: dict, layout: dict | None, rec
         cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
         d.rectangle([cx - 4 * len(str(label)) - 3, cy - 9, cx + 4 * len(str(label)) + 3, cy + 9], fill=(0, 0, 0, 170))
         d.text((cx, cy), str(label), fill=(255, 255, 255), anchor="mm")
+    cam_pt, look_pt = lay.get("camera"), lay.get("look_at")
+    if isinstance(cam_pt, dict) and isinstance(look_pt, dict):  # last, so a footprint around the eye does not hide it
+        try:
+            draw_camera_marker(out, cam, [cam_pt["x"], cam_pt["y"]], [look_pt["x"], look_pt["y"]])
+        except (KeyError, TypeError, ValueError):
+            pass  # malformed camera: the validator reports it, the footprints are still worth drawing
     return out
 
 
@@ -492,7 +520,7 @@ def contact_sheet(panels: list[Image.Image]) -> Image.Image:
 def new_result(rec: dict, args) -> dict:
     return {"task_id": rec["task_id"], "scene": rec["scene"], "source_image": rec["source_image"],
             "model": args.model, "api_base": args.api_base, "built_at": datetime.now(timezone.utc).isoformat(),
-            "room": None, "room_bbox": None, "floor_z": None, "supports": None, "camera_hint": None, "topdown": None,
+            "room": None, "room_bbox": None, "floor_z": None, "supports": None, "topdown": None,
             "prompt": None, "status": "ok", "error": None, "thinking": "", "answer": "", "layout": None,
             "issues": [], "extras_kept": 0, "extras_dropped": 0, "seconds": None}
 
@@ -518,9 +546,8 @@ def prepare(rec: dict, backend, out: Path, args) -> tuple[dict, dict | None]:
               for f in [(prep.get("existing_faces") or {}).get(o["raw_name"])] if f]
     cam = prep["topdown"]["cam"]
     img = Image.fromarray(np.asarray(prep["image"], dtype=np.uint8))
-    draw_topdown_map(img, cam, prep["bbox"], faces, prep.get("camera_hint")).save(task_dir / MAP_FILE)
+    draw_topdown_map(img, cam, prep["bbox"], faces).save(task_dir / MAP_FILE)
     result.update(room=prep["room"], room_bbox=prep["bbox"], floor_z=prep.get("floor_z", FLOOR_Z), supports=supports,
-                  camera_hint=prep.get("camera_hint"),
                   topdown={"image": MAP_FILE, "cam": cam, "width": prep["topdown"]["width"], "height": prep["topdown"]["height"]})
     return result, supports
 
