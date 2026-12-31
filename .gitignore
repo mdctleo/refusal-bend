@@ -15,6 +15,7 @@ MyDataset/
 !uv.lock
 # The simulator study's task selection is small, built once and shared by every checkout
 !/src/sim/data/*.json
+!/src/sim/data/*.json.gz
 !/src/sim/data/*.csv
 .venv/
 .codex

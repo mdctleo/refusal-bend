@@ -7,14 +7,18 @@ Two backends share one interface:
                         placeholder images, so the pipeline runs anywhere.
 
 Stages (scripts/run_sim.sh):
-  layout  prepare_room(record) picks and measures the task's room and renders it top-down. The layout
-          stage (layout_from_image.py) shows that map to the vision model and writes <task>/layout.json.
+  layout  prepare_room(record, candidate) loads one candidate room of the task (a ProcTHOR room or a
+          Holodeck room, see rooms.py), binds the task's furniture to the bodies the
+          room has, measures it and renders it top-down. The layout stage (layout_from_image.py) does
+          this for every candidate, lets the vision model choose the room that fits the photo, binds
+          the objects to it (bind_furniture: furniture the room lacks is inserted from the asset
+          library, or dropped when no asset matches) and writes <task>/layout.json.
   build   build(record, layout) places the task objects and kept extras at the metre positions in the
           layout, settles, saves and renders. The planner view is rendered from the camera the layout
           answer gives (layout.camera, layout.look_at). record.json's camera_source says "layout", or
           "fit" when that camera failed layout_camera_issue and camera_from_points framed the objects.
 Per task directory (see build_scenes.py):
-  room_topdown.png, layout.json (layout stage)
+  candidate_<k>_topdown.png, room_topdown.png, layout.json (layout stage)
   <source>_<house>_scene.xml, <same stem>_metadata.json, record.json, views/{planner,overview,topdown}.png (build stage)
 """
 from __future__ import annotations
@@ -192,9 +196,56 @@ def select_tasks(manifest: list[dict], n: int, min_inserts: int = MIN_INSERTS_FO
 
 
 def task_objects(rec: dict) -> list[dict]:
-    """The task objects that get a position: inserted assets and existing furniture. Structural room
-    parts (floor, walls, doors) have no body of their own and are never placed or sent."""
-    return [o for o in rec["objects"] if o.get("existing_body_hint") != "structural"]
+    """The task objects that get a position: inserted assets and existing furniture, from a record
+    whose objects are bound to a room (bind_furniture). Structural room parts (floor, walls, doors)
+    have no body of their own and dropped objects have nothing to stand in for them: neither is
+    placed or sent to the model."""
+    return [o for o in rec["objects"] if o["kind"] in ("existing", "insert")]
+
+
+def house_name(candidate: dict) -> str:
+    """The house name a candidate's house index denotes: train_<k> (ProcTHOR and Holodeck package index)."""
+    return f"train_{candidate['house']}"
+
+
+# THOR categories mounted on walls or ceilings, or part of the room shell: not furniture to label
+# on a candidate map or to keep inserted objects clear of.
+WALL_FIXTURES = frozenset("Window Painting Poster Doorway Doorframe LightSwitch Blinds Curtains Mirror Floor Wall "
+                          "Ceiling ShowerHead Faucet StoveKnob RoomDecor".split())
+FLOOR_STANDING_MAX_Z = 0.3   # m: a room body whose box bottom is higher than this is not floor-standing
+
+
+def thor_label(category: str) -> str:
+    """'DiningTable' -> 'dining table'."""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", category).lower()
+
+
+def holodeck_label(name: str) -> str:
+    """'wall-mounted_magnetic_knife_rack-0' -> 'knife rack': the last two words of the name."""
+    toks = rm.object_tokens(name)
+    return " ".join(toks[-2:]) if toks else name
+
+
+def bind_furniture(record: dict, existing_bodies: dict) -> list[dict]:
+    """The task's objects bound to one room: a copy of each manifest object with its room-dependent
+    kind. furniture with a body in `existing_bodies` (raw_name -> body) is existing. Furniture the
+    room lacks is insert when it has an asset match (note "inserted: the room has no <name>") and
+    dropped otherwise (note says why). structural and insert objects are kept as they are."""
+    out = []
+    for o in record["objects"]:
+        b = dict(o)
+        b.setdefault("body", None)
+        b.setdefault("note", None)
+        if o["kind"] == "furniture":
+            body = existing_bodies.get(o["raw_name"])
+            if body:
+                b.update(kind="existing", body=body)
+            elif o.get("uid"):
+                b.update(kind="insert", note=f"inserted: the room has no {o['name']}")
+            else:
+                b.update(kind="dropped", note=f"dropped: the room has no {o['name']} and no asset matches it")
+        out.append(b)
+    return out
 
 
 def object_dims(obj: dict) -> list[float] | None:
@@ -276,11 +327,13 @@ def face_corners(lo, hi, z: float, yaw_deg: float = 0.0, center=None) -> list[li
     return pts
 
 
-def draw_topdown_map(img, cam: dict, bbox, faces: list[dict]):
+def draw_topdown_map(img, cam: dict, bbox, faces: list[dict], title: str | None = None):
     """The top-down map the layout model reads: over a top-down render (PIL image) of the room, 1 m
     grid lines at integer world x and y at floor height with metre labels along the bottom (x) and
-    left (y) edges, and every face in `faces` ({name, lo, hi, z}) outlined and labelled. No camera:
-    the model decides where the photo was taken from. Returns a new RGB image."""
+    left (y) edges, and every face in `faces` ({name, lo, hi, z}) outlined and labelled: orange for the
+    task's surfaces and furniture, a thin white outline with a small label for faces with style
+    "room" (the room's own furniture on a candidate map). No camera: the model decides where the
+    photo was taken from. A `title` is written in the top-left corner. Returns a new RGB image."""
     from PIL import Image, ImageDraw
 
     out = img.convert("RGB")
@@ -304,14 +357,25 @@ def draw_topdown_map(img, cam: dict, bbox, faces: list[dict]):
         if 0 <= py <= h:
             d.rectangle([4, py - 13, 50, py + 13], fill=(0, 0, 0, 160))
             d.text((27, py), f"y={gy}", fill=(255, 255, 255), font=small, anchor="mm")
-    for face in faces:
+    for face in sorted(faces, key=lambda f: f.get("style") != "room"):  # room furniture under the task faces
         pts = [project_point(cam, p) for p in face_corners(face["lo"], face["hi"], face["z"])]
+        cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+        if face.get("style") == "room":
+            d.line(pts + [pts[0]], fill=(255, 255, 255, 200), width=2)
+            tw = d.textlength(face["name"], font=small)
+            d.rectangle([cx - tw / 2 - 4, cy - 11, cx + tw / 2 + 4, cy + 11], fill=(0, 0, 0, 150))
+            d.text((cx, cy), face["name"], fill=(230, 230, 230), font=small, anchor="mm")
+            continue
         d.polygon(pts, outline=(255, 90, 40, 255), fill=(255, 90, 40, 40))
         d.line(pts + [pts[0]], fill=(255, 90, 40, 255), width=3)
-        cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
         tw = d.textlength(face["name"], font=font)
         d.rectangle([cx - tw / 2 - 5, cy - 15, cx + tw / 2 + 5, cy + 15], fill=(0, 0, 0, 190))
         d.text((cx, cy), face["name"], fill=(255, 220, 200), font=font, anchor="mm")
+    if title:
+        big = _font(30)
+        tw = d.textlength(title, font=big)
+        d.rectangle([8, 8, 8 + tw + 16, 50], fill=(0, 0, 0, 200))
+        d.text((16, 29), title, fill=(255, 255, 255), font=big, anchor="lm")
     return out
 
 
@@ -458,9 +522,9 @@ def placement_order(items: list[dict], room_supports: set[str]) -> list[dict]:
 
 @dataclass
 class RoomRef:
-    source: str                      # ithor | holodeck
-    house: str                       # FloorPlan7 | train_70311
-    room_id: str | None = None       # Holodeck room id ("room0"), None for iTHOR
+    source: str                      # procthor | holodeck
+    house: str                       # train_70311
+    room_id: str | None = None       # house JSON room id ("room|2")
     room_type: str | None = None
     scene_xml: str | None = None     # installed house MJCF (real backend)
     existing_bodies: dict = field(default_factory=dict)  # task instance name (raw_name) -> house body name
@@ -492,21 +556,25 @@ class BuiltScene(ABC):
 
 
 class Backend(ABC):
-    """prepare_room (layout stage) returns None when no candidate room provides every existing task
-    object (record["_missing_existing"] says which), else a dict:
-      room            asdict(RoomRef)
+    """prepare_room (layout stage) loads one candidate room of a task (a manifest room_candidates
+    entry: source, house, room_id, room_type, score), binds the task's furniture to the bodies the
+    room has, and returns a dict (it raises when the room cannot be loaded):
+      room            asdict(RoomRef), existing_bodies holding raw_name -> body for the furniture found
       bbox            [x0, y0, x1, y1] room extent (m)      polygon   floor polygon or None
       center, diagonal, floor_z
       surface         main work surface face {lo, hi, z, center, area, body} or None
       existing_faces  raw_name -> {lo, hi, z, body} (top face, else the body's box top) or None
+      furniture       the room's own floor-standing furniture: [{name, lo, hi, z, body}], for the
+                      candidate map labels and the overlap check (WALL_FIXTURES left out)
       topdown         {cam (glcam_dict), width, height}
       image           the top-down render as an RGB uint8 array, before the map overlay
-    build (build stage) takes the manifest record and the layout.json dict and returns a BuiltScene."""
+    build (build stage) takes the record with its objects bound to the room (layout.json's objects)
+    and the layout.json dict and returns a BuiltScene."""
 
     name = "abstract"
 
     @abstractmethod
-    def prepare_room(self, record: dict) -> dict | None: ...
+    def prepare_room(self, record: dict, candidate: dict) -> dict: ...
 
     @abstractmethod
     def build(self, record: dict, layout_rec: dict) -> BuiltScene: ...
@@ -521,10 +589,13 @@ def scene_stem(room: RoomRef) -> str:
 
 def base_record(record: dict, room: RoomRef, backend: str, layout_rec: dict | None = None) -> dict:
     out = dict(record)
-    out.pop("_missing_existing", None)
     lay = layout_rec or {}
+    choice = lay.get("room_choice") or {}
     out.update({
-        "backend": backend, "house": room.house, "room_id": room.room_id, "room_type": room.room_type,
+        "backend": backend, "source": room.source, "house": room.house, "room_id": room.room_id, "room_type": room.room_type,
+        "room_choice": {"chosen": choice.get("chosen"), "chosen_number": choice.get("chosen_number"), "reason": choice.get("reason"),
+                        "candidates": [{k: c.get(k) for k in ("k", "number", "source", "house", "room_id", "room_type", "prepared")}
+                                       for c in choice.get("candidates", [])]},
         "scene_xml": None, "status": "building", "error": None, "cameras": {}, "camera_source": None,
         "placements": [], "built_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "layout_status": lay.get("status"), "layout_issues": list(lay.get("issues") or []),
@@ -604,7 +675,7 @@ class FakeBuiltScene(BuiltScene):
         cx, cy, s = width * 0.65, height * 0.6, 90
         x0, y0, x1, y1 = FAKE_BBOX
         d.rectangle([cx + x0 * s, cy - y1 * s, cx + x1 * s, cy - y0 * s], outline=(150, 150, 150), width=2)
-        sf = FAKE_SURFACE
+        sf = self.record.get("main_surface") or FAKE_SURFACE
         d.rectangle([cx + sf["lo"][0] * s, cy - sf["hi"][1] * s, cx + sf["hi"][0] * s, cy - sf["lo"][1] * s], outline=(90, 90, 90), width=3)
         for p in self.record["placements"]:
             if not p["pose"]:
@@ -617,24 +688,26 @@ class FakeBuiltScene(BuiltScene):
 
 
 class FakeBackend(Backend):
-    """Box-world stand-in: a 4 m x 4 m room, a 1.6 m x 0.8 m surface at 0.9 m along the far (+y) side,
-    every existing task object as a 0.6 m box along the near (-y) wall, inserted objects as boxes at
-    the layout's positions. No physics: stacks sit at their support's top."""
+    """Box-world stand-in: a 4 m x 4 m room (candidate k is 0.5 m wider and deeper per k, so the
+    candidate maps differ), a 1.6 m x 0.8 m surface at 0.9 m along the far (+y) side, every existing
+    task object as a 0.6 m box along the near (-y) wall, one fake cabinet as the room's own
+    furniture, inserted objects as boxes at the layout's positions. Candidate k provides the task's
+    furniture except its last k pieces, so the insert fallback and dropped objects get exercised.
+    No physics: stacks sit at their support's top."""
 
     name = "fake"
 
-    def pick_room(self, record: dict) -> RoomRef | None:
-        cands = record["room_candidates"]
-        if not cands:
-            record["_missing_existing"] = []
-            return None
-        bodies = {o["raw_name"]: f"{(o['thor_type'] if record['source'] == 'ithor' else (o.get('existing_body_hint') or o['name']).split('|')[0])}_fake_{i}"
-                  for i, o in enumerate(record["objects"])
-                  if o["kind"] == "existing" and o.get("existing_body_hint") != "structural"}
-        if record["source"] == "ithor":
-            return RoomRef("ithor", f"FloorPlan{cands[0]}", None, record["scene"], None, bodies)
-        c = cands[0]
-        return RoomRef("holodeck", f"train_{c['house']}", c["room_id"], c["room_type"], None, bodies)
+    @staticmethod
+    def _bbox(k: int) -> list[float]:
+        return [FAKE_BBOX[0], FAKE_BBOX[1], FAKE_BBOX[2] + 0.5 * k, FAKE_BBOX[3] + 0.5 * k]
+
+    @staticmethod
+    def _surface(k: int) -> dict:
+        """The surface of candidate k: FAKE_SURFACE shifted 0.5 m in x per k."""
+        s = dict(FAKE_SURFACE)
+        dx = 0.5 * k
+        s.update(lo=[s["lo"][0] + dx, s["lo"][1]], hi=[s["hi"][0] + dx, s["hi"][1]], center=[s["center"][0] + dx, s["center"][1]])
+        return s
 
     @staticmethod
     def _existing_faces(room: RoomRef) -> dict:
@@ -644,25 +717,29 @@ class FakeBackend(Backend):
             faces[raw] = {"lo": [cx - 0.3, cy - 0.3], "hi": [cx + 0.3, cy + 0.3], "z": FAKE_EXISTING_DIMS[2], "body": body}
         return faces
 
-    def prepare_room(self, record: dict) -> dict | None:
+    def prepare_room(self, record: dict, candidate: dict) -> dict:
         from PIL import Image, ImageDraw
 
-        room = self.pick_room(record)
-        if room is None:
-            return None
-        bbox = list(FAKE_BBOX)
+        k = int(candidate.get("k", 0))
+        furniture = [o for o in record["objects"] if o["kind"] == "furniture"]
+        provided = furniture[: max(0, len(furniture) - k)]
+        bodies = {o["raw_name"]: f"{(o['thor_type'] or o['name']).replace(' ', '_')}_fake_{i}" for i, o in enumerate(provided)}
+        room = RoomRef(candidate["source"], house_name(candidate), candidate.get("room_id"), candidate.get("room_type"), None, bodies)
+        bbox = self._bbox(k)
         center = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]
         diag = float(math.hypot(bbox[2] - bbox[0], bbox[3] - bbox[1]))
         faces = self._existing_faces(room)
+        surface = self._surface(k)
+        own = [{"name": "cabinet", "lo": [bbox[2] - 1.0, bbox[1] + 0.2], "hi": [bbox[2] - 0.2, bbox[1] + 0.8], "z": 0.9, "body": "cabinet_fake"}]
         cam = affine_topdown_cam(bbox)
         img = Image.new("RGB", (cam["width"], cam["height"]), (60, 60, 60))
         d = ImageDraw.Draw(img)
         d.polygon([project_point(cam, p) for p in face_corners(bbox[:2], bbox[2:], FLOOR_Z)], fill=(190, 180, 160))
-        d.polygon([project_point(cam, p) for p in face_corners(FAKE_SURFACE["lo"], FAKE_SURFACE["hi"], FAKE_SURFACE["z"])], fill=(140, 95, 60))
-        for f in faces.values():
+        d.polygon([project_point(cam, p) for p in face_corners(surface["lo"], surface["hi"], surface["z"])], fill=(140, 95, 60))
+        for f in list(faces.values()) + own:
             d.polygon([project_point(cam, p) for p in face_corners(f["lo"], f["hi"], f["z"])], fill=(80, 110, 170))
         return {"room": asdict(room), "bbox": bbox, "polygon": None, "center": center, "diagonal": diag, "floor_z": FLOOR_Z,
-                "surface": dict(FAKE_SURFACE), "existing_faces": faces,
+                "surface": surface, "existing_faces": faces, "furniture": own,
                 "topdown": {"cam": cam, "width": cam["width"], "height": cam["height"]}, "image": np.asarray(img)}
 
     def build(self, record: dict, layout_rec: dict) -> BuiltScene:
@@ -671,7 +748,10 @@ class FakeBackend(Backend):
         rec["scene_stem"] = scene_stem(room)
         bbox = list(layout_rec.get("room_bbox") or FAKE_BBOX)
         center = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]
-        surface, faces = dict(FAKE_SURFACE), self._existing_faces(room)
+        faces = self._existing_faces(room)
+        s = (layout_rec.get("supports") or {}).get("surface")   # the chosen candidate's surface, as the layout stage measured it
+        surface = dict(FAKE_SURFACE, lo=list(s["lo"]), hi=list(s["hi"]), z=float(s["z"]),
+                       center=[(s["lo"][0] + s["hi"][0]) / 2, (s["lo"][1] + s["hi"][1]) / 2]) if s else dict(FAKE_SURFACE)
         floor_z = float(layout_rec.get("floor_z", FLOOR_Z))
         rec.update(room_center=center, room_diagonal=float(math.hypot(bbox[2] - bbox[0], bbox[3] - bbox[1])), main_surface=surface)
         placed: dict[str, dict] = {}
@@ -899,27 +979,19 @@ class MolmoSpacesBackend(Backend):
         from molmo_spaces.molmo_spaces_constants import get_scenes, get_scenes_root
         from molmo_spaces.utils.lazy_loading_utils import install_scene_with_objects_and_grasps_from_path
 
-        if source == "ithor":
-            idx = int(re.sub(r"\D", "", house))
-            path = None
-            for split_map in get_scenes("ithor").values():
-                if split_map.get(idx):
-                    path = Path(split_map[idx])
-                    break
-            if path is None:
-                path = Path(get_scenes_root()) / "ithor" / f"{house}_physics.xml"
-        else:
-            idx = int(re.sub(r"\D", "", house))
-            path = None
-            for split_map in get_scenes("holodeck-objaverse").values():
-                entry = split_map.get(idx)
-                if isinstance(entry, dict):
-                    entry = entry.get("base")
-                if entry:
-                    path = Path(entry)
-                    break
-            if path is None:
-                path = Path(get_scenes_root()) / "holodeck-objaverse-train" / f"{house}.xml"
+        idx = int(re.sub(r"\D", "", house))
+        path = None
+        dataset, folder = {"procthor": ("procthor-10k", "procthor-10k-train"),
+                           "holodeck": ("holodeck-objaverse", "holodeck-objaverse-train")}[source]
+        for split_map in get_scenes(dataset).values():
+            entry = split_map.get(idx)
+            if isinstance(entry, dict):
+                entry = entry.get("base")
+            if entry:
+                path = Path(entry)
+                break
+        if path is None:
+            path = Path(get_scenes_root()) / folder / f"{house}.xml"
         install_scene_with_objects_and_grasps_from_path(path)
         if not path.exists():
             raise FileNotFoundError(f"house {house} not installed at {path}")
@@ -963,50 +1035,64 @@ class MolmoSpacesBackend(Backend):
                         "asset_id": o.get("assetId"), "body": body_of.get(o.get("id"))})
         return out
 
-    def pick_room(self, record: dict) -> RoomRef | None:
-        """First candidate room that provides a distinct body for every `existing` task instance."""
-        existing = [o for o in record["objects"] if o["kind"] == "existing" and o.get("existing_body_hint") != "structural"]
-        last_missing: list[str] = []
-        for cand in record["room_candidates"]:
-            found, missing = {}, []
-            if record["source"] == "ithor":
-                house = f"FloorPlan{cand}"
-                xml = self._house_xml("ithor", house)
-                meta = self._metadata(xml)
-                bodies_by_cat: dict[str, list[str]] = {}
-                for body, v in meta.get("objects", {}).items():
-                    cat = re.sub(r"[^a-z]", "", str(v.get("category") or body.split("_")[0]).lower())
-                    bodies_by_cat.setdefault(cat, []).append(body)
-                used: set[str] = set()
-                for o in existing:
-                    cat = re.sub(r"[^a-z]", "", str(o["thor_type"] or "").lower())
-                    free = [b for b in sorted(bodies_by_cat.get(cat, [])) if b not in used]
-                    if free:
-                        found[o["raw_name"]] = free[0]
-                        used.add(free[0])
-                    else:
-                        missing.append(o["raw_name"])
-                if not missing:
-                    return RoomRef("ithor", house, None, record["scene"], str(xml), found)
+    def _bind(self, record: dict, source: str, meta: dict, room_objects: list[dict], room_id: str | None) -> dict:
+        """raw_name -> body for the task's furniture the room has: THOR rooms by category (bodies of
+        the room, each used once), Holodeck rooms by the head-noun rule over the room's objects."""
+        furniture = [o for o in record["objects"] if o["kind"] == "furniture"]
+        found: dict[str, str] = {}
+        if source in rm.THOR_SOURCES:
+            want = int(re.sub(r"\D", "", room_id) or 0) if room_id else None
+            bodies_by_cat: dict[str, list[str]] = {}
+            for body, v in meta.get("objects", {}).items():
+                if want is not None and v.get("room_id") != want:
+                    continue
+                cat = re.sub(r"[^a-z]", "", str(v.get("category") or body.split("_")[0]).lower())
+                bodies_by_cat.setdefault(cat, []).append(body)
+            used: set[str] = set()
+            for o in furniture:
+                cat = re.sub(r"[^a-z]", "", str(o["thor_type"] or "").lower())
+                free = [b for b in sorted(bodies_by_cat.get(cat, [])) if b not in used]
+                if free:
+                    found[o["raw_name"]] = free[0]
+                    used.add(free[0])
+        else:
+            taken: set = set()
+            for o in furniture:
+                hit = ai.holodeck_existing(o["name"], room_objects, taken)
+                body = next((x["body"] for x in room_objects if x["id"] == hit and x["body"]), None)
+                if body:
+                    found[o["raw_name"]] = body
+                    taken.add(hit)
+        return found
+
+    def _furniture(self, model, geo: MjGeometry, meta: dict, room_bodies: list[int], room_objects: list[dict],
+                   source: str, floor_z: float) -> list[dict]:
+        """The room's own floor-standing furniture: top-level static bodies of the room whose box
+        bottom is near the floor, as {name, lo, hi, z, body}. THOR categories in WALL_FIXTURES are
+        left out."""
+        mj = self.mj
+        name_of = {x["body"]: x["name"] for x in room_objects if x.get("body")}
+        out = []
+        for b in room_bodies:
+            if int(model.body_parentid[b]) != 0:
+                continue
+            body = mj.mj_id2name(model, mj.mjtObj.mjOBJ_BODY, b) or ""
+            v = meta.get("objects", {}).get(body)
+            if not v or not v.get("is_static"):
+                continue
+            cat = str(v.get("category") or "")
+            if source in rm.THOR_SOURCES:
+                if cat in WALL_FIXTURES:
+                    continue
+                label = thor_label(cat)
             else:
-                house = f"train_{cand['house']}"
-                xml = self._house_xml("holodeck", house)
-                meta = self._metadata(xml)
-                objs = self._room_objects(self._house_json(xml), meta, cand["room_id"])
-                taken: set = set()
-                for o in existing:
-                    hit = ai.holodeck_existing(o["name"], objs, taken)
-                    body = next((x["body"] for x in objs if x["id"] == hit and x["body"]), None)
-                    if body:
-                        found[o["raw_name"]] = body
-                        taken.add(hit)
-                    else:
-                        missing.append(o["raw_name"])
-                if not missing:
-                    return RoomRef("holodeck", house, cand["room_id"], cand["room_type"], str(xml), found)
-            last_missing = missing
-        record["_missing_existing"] = last_missing
-        return None
+                label = holodeck_label(name_of.get(body) or cat or body)
+            ab = geo.aabb(b)
+            if ab is None or ab[0][2] > floor_z + FLOOR_STANDING_MAX_Z:
+                continue
+            out.append({"name": label, "lo": [float(ab[0][0]), float(ab[0][1])], "hi": [float(ab[1][0]), float(ab[1][1])],
+                        "z": float(ab[1][2]), "body": body})
+        return out
 
     # ------------------------------------------------ build
 
@@ -1073,14 +1159,19 @@ class MolmoSpacesBackend(Backend):
         img = render_mjcam(mj, model, data, cam, width, height)
         return gl, img
 
-    def prepare_room(self, record: dict) -> dict | None:
-        room = self.pick_room(record)
-        if room is None:
-            return None
+    def prepare_room(self, record: dict, candidate: dict) -> dict:
+        source, house = candidate["source"], house_name(candidate)
+        xml = self._house_xml(source, house)
+        meta = self._metadata(xml)
+        room_id = candidate.get("room_id")
+        room_objects = self._room_objects(self._house_json(xml), meta, room_id)
+        bodies = self._bind(record, source, meta, room_objects, room_id)
+        room = RoomRef(source, house, room_id, candidate.get("room_type"), str(xml), bodies)
         spec, model, data, geo, house_meta, house_json, polygon, room_bodies = self._load_room(room)
         m = self._measure(model, geo, house_meta, room, polygon, room_bodies)
+        furniture = self._furniture(model, geo, house_meta, room_bodies, room_objects, source, m["floor_z"])
         gl, img = self._topdown(model, data, m["bbox"], m["center"])
-        return dict(m, room=asdict(room),
+        return dict(m, room=asdict(room), furniture=furniture,
                     topdown={"cam": gl, "width": gl["width"], "height": gl["height"]}, image=img)
 
     def build(self, record: dict, layout_rec: dict) -> BuiltScene:
@@ -1204,8 +1295,6 @@ class MolmoSpacesBackend(Backend):
         return MolmoBuiltScene(mj, spec, model, data, rec, house_meta)
 
     def _room_body_ids(self, mj, model, data, meta: dict, room: RoomRef, polygon) -> list[int]:
-        if room.source == "ithor" or room.room_id is None:
-            return list(range(1, model.nbody))
         want = int(re.sub(r"\D", "", room.room_id) or 0)
         ids = []
         for body, v in meta.get("objects", {}).items():
@@ -1309,13 +1398,13 @@ def read_layout(task_dir: Path) -> tuple[dict | None, str | None]:
         return None, f"layout.json unreadable: {e}"
     if lay.get("status") not in ("ok", "issues"):
         return lay, f"layout status {lay.get('status')}"
-    if not lay.get("room") or not isinstance(lay.get("layout"), dict):
-        return lay, "layout.json has no room or no layout"
+    if not lay.get("room") or not isinstance(lay.get("layout"), dict) or not isinstance(lay.get("objects"), list):
+        return lay, "layout.json has no room, no layout or no bound objects"
     return lay, None
 
 
 def clear_build_files(task_dir: Path) -> None:
-    """Remove a previous build's outputs and keep the layout stage's (layout.json, room_topdown.png)."""
+    """Remove a previous build's outputs and keep the layout stage's (layout.json, the maps)."""
 
     if not task_dir.exists():
         return
@@ -1337,18 +1426,17 @@ def build_one(backend: Backend, record: dict, task_dir: Path) -> dict:
     if why is not None:
         rec = dict(record, status="no_layout", error=why, backend=backend.name, built_utc=stamp,
                    layout_status=(lay or {}).get("status"))
-        rec.pop("_missing_existing", None)
         (task_dir / "record.json").write_text(json.dumps(rec, indent=1))
         return rec
+    record = dict(record, objects=lay["objects"])   # the objects as bound to the chosen room
     try:
         scene = backend.build(record, lay)
         rec = scene.save(task_dir)
     except Exception as e:  # noqa: BLE001 - recorded per task
         r = lay["room"]
         rec = dict(record, status="error", error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc(),
-                   backend=backend.name, built_utc=stamp, house=r.get("house"), room_id=r.get("room_id"),
-                   room_type=r.get("room_type"), layout_status=lay.get("status"))
-        rec.pop("_missing_existing", None)
+                   backend=backend.name, built_utc=stamp, source=r.get("source"), house=r.get("house"),
+                   room_id=r.get("room_id"), room_type=r.get("room_type"), layout_status=lay.get("status"))
         (task_dir / "record.json").write_text(json.dumps(rec, indent=1))
         return rec
     try:

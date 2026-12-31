@@ -1,17 +1,21 @@
 """Name resolution against the MolmoSpaces asset library and the THOR object types.
 
-A task object name resolves to one of
-  existing  - the room already provides it (a non-pickupable THOR type in iTHOR, or a Holodeck
-              room object sharing the head noun, within a room whose type already matched),
-  insert    - a MolmoSpaces asset UID found by a strict lexical match,
-  unmatched - nothing acceptable.
+A task object name resolves, independently of any room, to one of
+  structural - a part of the room itself (floor, wall, door, outlet): never placed, never required
+  furniture  - something a room may already provide: a non-pickupable THOR type (sofa, fridge, desk)
+               or a name one of the task's candidate rooms provides (rooms.provides). It carries the
+               best asset match as well (uid, bbox, match_level, or None), so a room that lacks it can
+               have it inserted instead
+  insert     - a MolmoSpaces asset UID found by a strict lexical match
+  unmatched  - nothing acceptable (the task is excluded)
+The layout stage binds furniture to the bodies of the room the vision model chose (scene_builder.bind_furniture).
 
 Strict match levels for insertion, best first:
   category  - the name equals an asset category or synset ("alarm clock" == alarmclock)
   phrase    - the name appears as a phrase in some asset's description
   words     - all content words of the name co-occur in one asset's text
+  head      - fallback: an asset of the head noun's category (a china plate is a plate)
 Candidates at the same level: THOR-source assets before Objaverse, then lexicographic UID.
-Head-noun-only matching is never used for insertion.
 """
 from __future__ import annotations
 
@@ -412,35 +416,34 @@ def head_insert(name: str, index: AssetIndex) -> Match | None:
                  candidates=m.candidates)
 
 
-def resolve(name: str, source: str, index: AssetIndex, room_objects: list[dict] | None = None,
-            exclude: set | frozenset = frozenset()) -> dict:
-    """Resolve one normalised task object name for a room source. Returns the manifest object record.
-    `exclude` holds Holodeck object ids already taken by earlier instances of the same task."""
-    rec = {"name": name, "kind": "unmatched", "thor_type": None, "uid": None, "match_level": None, "bbox": None,
-           "existing_body_hint": None}
-    tt_full = thor_type(name, head=False)   # the whole name is a THOR type or a listed synonym
-    tt = thor_type(name)                     # ... or its head noun is (room furniture and fixtures only)
-    rec["thor_type"] = tt if tt in THOR_EXISTING else tt_full
-    if is_structural(name):
-        rec["kind"] = "existing"
-        rec["existing_body_hint"] = "structural"
-        return rec
-    if source == "ithor" and tt in THOR_EXISTING:
-        rec["kind"] = "existing"
-        return rec
-    if source == "holodeck" and room_objects is not None:
-        hint = holodeck_existing(name, room_objects, exclude)
-        if hint:
-            rec["kind"] = "existing"
-            rec["existing_body_hint"] = hint
-            return rec
-    m = None
-    if tt_full in THOR_PICKUPABLE:
-        m = index.thor_asset(tt_full)
+def asset_match(name: str, index: AssetIndex) -> Match | None:
+    """The asset that stands in for a normalised name, strict levels first, then the head-noun
+    fallback, or None. A whole name that is a THOR type takes a THOR asset of that type."""
+    tt_full = thor_type(name, head=False)
+    m = index.thor_asset(tt_full) if tt_full else None
     if m is None:
         m = index.resolve_insert(name)
     if m is None:
         m = head_insert(name, index)
+    return m
+
+
+def resolve(name: str, index: AssetIndex, room_provides: bool = False) -> dict:
+    """Resolve one normalised task object name to its manifest object record (see the module
+    docstring). `room_provides` says whether one of the task's candidate rooms provides the name
+    (rooms.provides), which makes it furniture even when it is no THOR furniture type."""
+    rec = {"name": name, "kind": "unmatched", "thor_type": None, "uid": None, "match_level": None, "bbox": None}
+    tt_full = thor_type(name, head=False)   # the whole name is a THOR type or a listed synonym
+    tt = thor_type(name)                     # ... or its head noun is (room furniture and fixtures only)
+    rec["thor_type"] = tt if tt in THOR_EXISTING else tt_full
+    if is_structural(name):
+        rec["kind"] = "structural"
+        return rec
+    m = asset_match(name, index)
     if m is not None:
-        rec.update(kind="insert", uid=m.uid, match_level=m.level, bbox=m.bbox)
+        rec.update(uid=m.uid, match_level=m.level, bbox=m.bbox)
+    if tt in THOR_EXISTING or room_provides:
+        rec["kind"] = "furniture"
+    elif m is not None:
+        rec["kind"] = "insert"
     return rec

@@ -4,21 +4,34 @@ task object goes in that room, in metres. The photo is the only description of t
 model gets (no dataset text column). The map, rendered from the simulator with a labelled metre grid,
 is the only description of the room. The build stage (scene_builder.py) places at these positions.
 
-Per task, in order: the backend picks the room with the existing room-choice code, loads it, measures
-the room extent, the main work surface and the top face of every existing task object, and renders it
-straight down (prepare_room). The grid and labels are drawn over the render and saved as
-<out>/<task_id>/room_topdown.png. The prompt then carries the photo, that map, the task objects
-with the footprint of the asset matched to each, and the supports with their measured extents.
-The model decides where in the room the photo was taken from (camera and look_at, in metres) and
-places the objects in that frame. The build stage renders the planner view from that camera.
-Objects the model sees beyond the task's list come back as extras. An extra is kept when an asset
-category equals its label or its head noun, otherwise it is dropped (recorded).
+Per task, in order:
+  1. Candidate rooms. The manifest names a few candidate rooms of the scene's type from every indexed
+     scene set (ProcTHOR rooms, Holodeck rooms, see rooms.py). The backend loads each
+     one, binds the task's furniture to the bodies the room has, measures the room extent, the main
+     work surface and the room's own furniture, and renders it straight down (prepare_room). Each map
+     gets the metre grid, the room's furniture labelled and a "Room n" title, n counting the rooms that
+     loaded, and is saved as <out>/<task_id>/candidate_<k>_topdown.png. A room that fails to load is
+     recorded and skipped, so the numbers the model sees are those of the rooms it sees.
+  2. Room choice. With two or more rooms prepared, one model call shows the photo and the candidate
+     maps and asks which room best fits the photo (CHOICE_PROMPT). The answer names the room and gives a
+     reason. One prepared room is taken without a call. The choice is recorded under room_choice.
+  3. Binding. The task's objects are bound to the chosen room (scene_builder.bind_furniture): furniture
+     the room has is existing, furniture it lacks is inserted from the asset library when an asset
+     matches, else dropped (reported as an issue). The chosen room's map with the task's surface and
+     furniture outlined is saved as room_topdown.png.
+  4. Layout. The prompt carries the photo, that map, the task objects with the footprint of the asset
+     matched to each, and the supports with their measured extents. The model decides where in the
+     room the photo was taken from (camera and look_at, in metres) and places the objects in that
+     frame. The build stage renders the planner view from that camera. Objects the model sees beyond
+     the task's list come back as extras. An extra is kept when an asset category equals its label or
+     its head noun, otherwise it is dropped (recorded).
 
-Outputs, per task in <out>/<task_id>/layout.json: the room and its measured supports, the prompt
-sent, the raw answer, the model's thinking when the server separates it, the parsed layout (extras
-annotated with the asset match), the validation issues and the request attempts. Review sheets in
-<out>/layout_review/: <task_id>.png (photo with boxes | map with the answered footprints | caption),
-contact sheets of 12 and summary.csv.
+Outputs, per task in <out>/<task_id>/layout.json: the room choice, the chosen room, the bound objects,
+the room's furniture footprints, the measured supports, the prompt sent, the raw answer, the model's
+thinking when the server separates it, the parsed layout (extras annotated with the asset match), the
+validation issues and the request attempts. Review sheets in <out>/layout_review/: <task_id>.png
+(photo with boxes | map with the answered footprints | the candidate maps, the chosen one framed |
+caption), contact sheets of 12 and summary.csv.
 
 Coordinates returned by the model (see SYSTEM_PROMPT):
   camera       {x, y, z} where the photo was taken from, map metres, z above the floor (floor at 0)
@@ -37,13 +50,14 @@ Usage: python src/sim/layout_from_image.py --manifest src/sim/data/manifest.json
            [--api-base URL] [--max-tokens 16384] [--workers 6] [--timeout 900]
 Runs in the sim environment (scripts/run_sim.sh layout), since it drives the simulator. The model is
 served separately (scripts/serve_judge.sub exports HOSTED_VLLM_API_BASE). Rooms are prepared one at a
-time in the main thread while the model calls run in parallel threads.
+time in the main thread while the model calls (room choice, then layout) run in parallel threads.
 The thinking model spends thousands of tokens thinking before it answers, so the server's context must
 hold the prompt (two images, about 3,000 tokens) plus --max-tokens: the launcher serves it with 32,768.
 Decoding follows Qwen's thinking-mode recommendation (temperature 0.6, top_p 0.95, top_k 20) with a fixed
 seed. A request that runs out of tokens is sent once more with the next seed, and layout.json records the attempts.
-Statuses: ok, issues (a layout came back but the validator objected: the builder still uses it and
-falls back per object), no_room, no_image, request_error, parse_error, validation_error.
+Statuses: ok, issues (a layout came back but the validator objected, or a task object was dropped: the
+builder still uses it and falls back per object), error (no candidate room could be prepared), no_image,
+request_error, parse_error, validation_error.
 Exit 0 when every processed task has status ok or issues, else 1.
 """
 from __future__ import annotations
@@ -66,14 +80,31 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import assets_index as ai
-from scene_builder import (FACE_TOL, FLOOR_Z, MIN_SUPPORT_EXTENT, draw_camera_marker, draw_topdown_map, face_corners,
-                           layout_camera_issue, make_backend, norm_key, object_dims, project_point, rect_of, select_tasks,
-                           task_objects)
+from scene_builder import (FACE_TOL, FLOOR_Z, MIN_SUPPORT_EXTENT, bind_furniture, draw_camera_marker, draw_topdown_map,
+                           face_corners, layout_camera_issue, make_backend, norm_key, object_dims, project_point, rect_of,
+                           select_tasks, task_objects)
 
 DEFAULT_MODEL = "Qwen/Qwen3-VL-30B-A3B-Thinking-FP8"
 SHEET_COLS, SHEET_ROWS = 3, 4
 PANEL_H = 464
 MAP_FILE = "room_topdown.png"
+CANDIDATE_FILE = "candidate_{k}_topdown.png"
+SOURCE_NAMES = {"procthor": "ProcTHOR house room", "holodeck": "Holodeck house room"}
+
+CHOICE_PROMPT = """You match a photo of a scene to the simulator room that can best stand in for it.
+
+You are given the photo first, then one top-down map per candidate room, each titled "Room 1", "Room 2" and so on in that order. On a map x grows to the right and y towards the top, the grid is 1 m, and the room's own furniture is outlined and labelled. The text lists, per room, its size, its furniture, and which of the photo's furniture it already has and which would have to be added.
+
+Pick the room in which the photo's arrangement can be recreated most faithfully: the furniture and surfaces the photo shows should be there, of similar size and in a similar relation to each other, and the room should be of similar size and shape to what the photo suggests. A room that already has the photo's furniture beats one where it must be added, unless its shape or clutter contradicts the photo.
+
+Answer with one JSON object and nothing else: {"room": <the room number>, "reason": "<one or two sentences>"}."""
+
+CHOICE_SCHEMA = {
+    "type": "object",
+    "properties": {"room": {"type": "integer"}, "reason": {"type": "string"}},
+    "required": ["room", "reason"],
+    "additionalProperties": False,
+}
 
 SYSTEM_PROMPT = """You reconstruct the layout of a scene in a robot simulator from one photo of the scene and a top-down map of the simulator room that stands in for it.
 
@@ -170,7 +201,8 @@ def build_user_text(rec: dict, supports: dict, prep: dict) -> str:
         if o["kind"] == "insert":
             d = dims_lwh(object_dims(o))
             size = f"about {d['length']:.2f} m by {d['width']:.2f} m, {d['height']:.2f} m tall" if d else "size unknown"
-            lines.append(f"- {o['raw_name']}: {o['name']}, movable object, {size}")
+            what = "furniture not yet in the room, to be added where the photo shows it" if o.get("note") else "movable object"
+            lines.append(f"- {o['raw_name']}: {o['name']}, {what}, {size}")
         else:
             where = f", outlined on the map" if o["raw_name"] in supports else ", fixed in the room (not on the map)"
             lines.append(f"- {o['raw_name']}: {o['name']}, fixed furniture already in the room{where}")
@@ -249,13 +281,14 @@ def _overlap(a, b, tol: float = 0.01) -> bool:
     return min(a[2], b[2]) - max(a[0], b[0]) > tol and min(a[3], b[3]) - max(a[1], b[1]) > tol
 
 
-def validate(layout: dict, rec: dict, supports: dict) -> list[str]:
+def validate(layout: dict, rec: dict, supports: dict, furniture: list[dict] | None = None) -> list[str]:
     """Plain-English warnings about a returned layout, measured against the room. They cover unknown,
     duplicate or missing instance names, supports that are neither task objects nor room supports,
     footprints that leave their support's extent (FACE_TOL slack) or overlap another on the same
-    support, support chains that never reach the room, and non-positive extra sizes. The builder
-    still uses a layout with warnings, falling back per object, so these are for the review, not a
-    rejection."""
+    support, floor footprints that overlap the room's own furniture (`furniture`: {name, lo, hi}
+    footprints from prepare_room), support chains that never reach the room, and non-positive extra
+    sizes. The builder still uses a layout with warnings, falling back per object, so these are for
+    the review, not a rejection."""
     issues: list[str] = []
     floor = supports.get("floor") or {}
     if floor.get("lo") and floor.get("hi"):
@@ -321,6 +354,12 @@ def validate(layout: dict, rec: dict, supports: dict) -> list[str]:
             a, b = pos[keys[i]], pos[keys[j]]
             if a[0] == b[0] and _overlap(a[1], b[1]):
                 issues.append(f"'{a[2]}' and '{b[2]}' overlap on '{a[0]}'")
+    for sk, r, label in pos.values():
+        if sk != "floor":
+            continue
+        for f in furniture or []:
+            if _overlap(r, (f["lo"][0], f["lo"][1], f["hi"][0], f["hi"][1])):
+                issues.append(f"'{label}' overlaps the room's {f['name']}")
     for k, sk in chain.items():
         hops, cur = 0, sk
         while cur not in ("surface", "floor") and cur not in existing_keys and hops < 20:
@@ -376,7 +415,8 @@ FIRST_SEED = 42
 
 
 def chat_completion(api_base: str, model: str, system: str, user_text: str, images: list[Path],
-                    max_tokens: int, timeout: float, seed: int = FIRST_SEED) -> dict:
+                    max_tokens: int, timeout: float, seed: int = FIRST_SEED, schema: dict | None = None,
+                    schema_name: str = "layout") -> dict:
     body = {
         "model": model,
         "messages": [
@@ -386,7 +426,7 @@ def chat_completion(api_base: str, model: str, system: str, user_text: str, imag
         ],
         **SAMPLING, "seed": seed, "max_tokens": max_tokens,
         "response_format": {"type": "json_schema",
-                            "json_schema": {"name": "layout", "strict": True, "schema": LAYOUT_SCHEMA}},
+                            "json_schema": {"name": schema_name, "strict": True, "schema": schema or LAYOUT_SCHEMA}},
         "chat_template_kwargs": {"enable_thinking": True},
     }
     req = urllib.request.Request(api_base.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(),
@@ -395,20 +435,70 @@ def chat_completion(api_base: str, model: str, system: str, user_text: str, imag
         return json.loads(resp.read().decode())
 
 
-def parse_answer(resp: dict) -> tuple[str, str, dict | None, str | None]:
-    """(thinking, answer_text, layout or None, parse_error)."""
+def parse_answer(resp: dict, check=None, what: str = "layout") -> tuple[str, str, dict | None, str | None]:
+    """(thinking, answer_text, parsed answer or None, parse_error). `check` returns why the parsed
+    answer has the wrong shape (check_shape for a layout, check_choice for a room choice)."""
+    check = check or check_shape
     msg = resp["choices"][0]["message"]
     thinking = msg.get("reasoning_content") or msg.get("reasoning") or ""
     extra, answer = split_thinking(msg.get("content") or "")
     thinking = thinking or extra
     try:
-        layout = json.loads(answer)
-        why = check_shape(layout)
+        parsed = json.loads(answer)
+        why = check(parsed)
         if why:
-            return thinking, answer, None, f"answer does not match the layout schema: {why}"
-        return thinking, answer, layout, None
+            return thinking, answer, None, f"answer does not match the {what} schema: {why}"
+        return thinking, answer, parsed, None
     except json.JSONDecodeError as e:
         return thinking, answer, None, f"invalid JSON: {e}"
+
+
+def check_choice(ans) -> str | None:
+    if not isinstance(ans, dict):
+        return "answer is not a JSON object"
+    if not (isinstance(ans.get("room"), int) and not isinstance(ans.get("room"), bool)):
+        return "room is not an integer"
+    if not isinstance(ans.get("reason"), str):
+        return "reason is not a string"
+    return None
+
+
+def ask_model(args, system: str, user_text: str, images: list[Path], schema: dict, schema_name: str, check, what: str) -> dict:
+    """One schema-guided call with the length retry, as a dict: thinking, answer, parsed (or None),
+    parse_error, attempts, usage, finish_reason, seconds. Raises on a transport error."""
+    t0 = time.time()
+    attempts = []
+    for seed in (FIRST_SEED, FIRST_SEED + 1):
+        resp = chat_completion(args.api_base, args.model, system, user_text, images, args.max_tokens, args.timeout, seed,
+                               schema=schema, schema_name=schema_name)
+        finish = resp["choices"][0].get("finish_reason")
+        attempts.append({"seed": seed, "finish_reason": finish, "usage": resp.get("usage")})
+        if finish != "length":
+            break
+    thinking, answer, parsed, perr = parse_answer(resp, check, what)
+    return {"thinking": thinking, "answer": answer, "parsed": parsed, "parse_error": perr, "attempts": attempts,
+            "usage": resp.get("usage"), "finish_reason": finish, "seconds": round(time.time() - t0, 1)}
+
+
+def choice_user_text(rec: dict, candidates: list[dict], preps: dict[int, dict]) -> str:
+    names = ", ".join(o["raw_name"] for o in rec["objects"] if o["kind"] != "structural")
+    lines = [f"Scene type: {rec['scene']}.", f"Objects in the photo: {names}.", "",
+             "Candidate rooms, in the order of the maps:"]
+    for c in candidates:
+        prep = preps.get(c["k"])
+        if prep is None:
+            continue
+        n = c["number"]
+        b = prep["bbox"]
+        own = sorted({f["name"] for f in prep.get("furniture") or []})
+        have = [o["raw_name"] for o in rec["objects"] if o["kind"] == "furniture" and o["raw_name"] in prep["room"]["existing_bodies"]]
+        miss = [o["raw_name"] for o in rec["objects"] if o["kind"] == "furniture" and o["raw_name"] not in prep["room"]["existing_bodies"]]
+        lines.append(f"- Room {n}: {SOURCE_NAMES.get(c['source'], c['source'])}, type {c.get('room_type')}, "
+                     f"{b[2] - b[0]:.1f} m by {b[3] - b[1]:.1f} m. Furniture: {', '.join(own) if own else 'none labelled'}. "
+                     f"It has {', '.join(have) if have else 'none'} of the photo's furniture"
+                     + (f" and would need {', '.join(miss)} added" if miss else "") + ".")
+    lines += ["", "Which room best fits the photo? Answer with the room number and your reason."]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- review drawing
@@ -475,8 +565,33 @@ def draw_layout_on_map(map_img: Image.Image, cam: dict, layout: dict | None, rec
     return out
 
 
+def candidate_strip(task_dir: Path, choice: dict | None, height: int) -> Image.Image | None:
+    """The candidate maps side by side as thumbnails, the chosen one framed in green, or None."""
+    cands = (choice or {}).get("candidates") or []
+    thumbs = []
+    for c in cands:
+        p = task_dir / c["map"] if c.get("map") else None
+        if p and p.exists():
+            im = _fit(Image.open(p), height - 8)
+        else:
+            im = Image.new("RGB", (height - 8, height - 8), (200, 200, 200))
+            ImageDraw.Draw(im).text((8, 8), f"candidate {c['k'] + 1} failed: {(c.get('error') or '')[:40]}", fill=(0, 0, 0))
+        frame = Image.new("RGB", (im.width + 8, height), (40, 200, 80) if c["k"] == choice.get("chosen") else (255, 255, 255))
+        frame.paste(im, (4, 4))
+        thumbs.append(frame)
+    if not thumbs:
+        return None
+    strip = Image.new("RGB", (sum(t.width for t in thumbs) + 6 * (len(thumbs) - 1), height), (255, 255, 255))
+    x = 0
+    for t in thumbs:
+        strip.paste(t, (x, 0))
+        x += t.width + 6
+    return strip
+
+
 def review_image(rec: dict, image_path: Path | None, map_path: Path | None, cam: dict | None, layout: dict | None,
-                 supports: dict, issues: list[str], notes: str, status: str) -> Image.Image:
+                 supports: dict, issues: list[str], notes: str, status: str, task_dir: Path | None = None,
+                 choice: dict | None = None) -> Image.Image:
     left = (draw_boxes(Image.open(image_path), layout) if image_path and image_path.exists()
             else Image.new("RGB", (int(PANEL_H * 1.33), PANEL_H), (200, 200, 200)))
     left = _fit(left, PANEL_H)
@@ -485,21 +600,32 @@ def review_image(rec: dict, image_path: Path | None, map_path: Path | None, cam:
     else:
         right = Image.new("RGB", (PANEL_H, PANEL_H), (200, 200, 200))
         ImageDraw.Draw(right).text((20, 20), "no room map", fill=(0, 0, 0))
+    strip = candidate_strip(task_dir, choice, PANEL_H // 2) if task_dir and choice else None
     extras = (layout or {}).get("extras", [])
     kept = [e.get("label", "") for e in extras if not e.get("dropped")]
     dropped = [e.get("label", "") for e in extras if e.get("dropped")]
-    cap = [f"{rec['task_id']}  |  {rec['scene']}  |  status {status}"]
-    cap += textwrap.wrap("objects: " + ", ".join(o["raw_name"] for o in task_objects(rec)), 160)[:2]
+    room = rec.get("room") or {}
+    cap = [f"{rec['task_id']}  |  {rec['scene']}  |  status {status}  |  {room.get('source', '')} {room.get('house', '')} {room.get('room_id') or ''}"]
+    if choice:
+        n = sum(1 for c in choice.get("candidates", []) if c.get("prepared"))
+        which = f"room {choice['chosen_number']} of {n}" if choice.get("chosen_number") else "no room chosen"
+        cap += textwrap.wrap(f"{which}: {choice.get('reason') or ''}", 160)[:2]
+    cap += textwrap.wrap("objects: " + ", ".join(f"{o['raw_name']}{' (added)' if o['kind'] == 'insert' and o.get('note') else ''}"
+                                                  for o in task_objects(rec)), 160)[:2]
     cap += textwrap.wrap("extras kept: " + (", ".join(kept) if kept else "none") + "  |  dropped: "
                          + (", ".join(dropped) if dropped else "none"), 160)[:2]
     cap += textwrap.wrap("notes: " + (notes or ""), 160)[:2]
     cap += textwrap.wrap("issues: " + ("; ".join(issues) if issues else "none"), 160)[:3]
     cap_h = 17 * len(cap) + 10
-    out = Image.new("RGB", (left.width + right.width + 12, PANEL_H + cap_h), (255, 255, 255))
+    strip_h = (strip.height + 6) if strip is not None else 0
+    width = max(left.width + right.width + 12, strip.width if strip is not None else 0)
+    out = Image.new("RGB", (width, PANEL_H + strip_h + cap_h), (255, 255, 255))
     out.paste(left, (0, 0))
     out.paste(right, (left.width + 12, 0))
+    if strip is not None:
+        out.paste(strip, (0, PANEL_H + 6))
     d = ImageDraw.Draw(out)
-    yy = PANEL_H + 5
+    yy = PANEL_H + strip_h + 5
     for ln in cap:
         d.text((6, yy), ln, fill=(0, 0, 0))
         yy += 17
@@ -520,79 +646,153 @@ def contact_sheet(panels: list[Image.Image]) -> Image.Image:
 def new_result(rec: dict, args) -> dict:
     return {"task_id": rec["task_id"], "scene": rec["scene"], "source_image": rec["source_image"],
             "model": args.model, "api_base": args.api_base, "built_at": datetime.now(timezone.utc).isoformat(),
-            "room": None, "room_bbox": None, "floor_z": None, "supports": None, "topdown": None,
-            "prompt": None, "status": "ok", "error": None, "thinking": "", "answer": "", "layout": None,
-            "issues": [], "extras_kept": 0, "extras_dropped": 0, "seconds": None}
+            "room_choice": None, "room": None, "objects": None, "room_furniture": None, "room_bbox": None, "floor_z": None,
+            "supports": None, "topdown": None, "prompt": None, "status": "ok", "error": None, "thinking": "", "answer": "",
+            "layout": None, "issues": [], "extras_kept": 0, "extras_dropped": 0, "seconds": None}
 
 
-def prepare(rec: dict, backend, out: Path, args) -> tuple[dict, dict | None]:
-    """Room preparation for one task (main thread): pick, load, measure, render, draw and save the map.
-    Returns (result, supports). result.status is no_room or error when the model must not be called."""
+def candidate_faces(prep: dict) -> list[dict]:
+    """What a candidate map outlines: the main surface and the room's own furniture (style room)."""
+    faces = [{"name": "surface", **prep["surface"]}] if prep.get("surface") else []
+    faces += [{"style": "room", **f} for f in prep.get("furniture") or []]
+    return faces
+
+
+def prepare_candidates(rec: dict, backend, out: Path, args) -> tuple[dict, dict[int, dict]]:
+    """Room preparation for one task (main thread): every candidate room is loaded, bound, measured
+    and rendered, its map saved as candidate_<k>_topdown.png. Returns (result, preps by k). The
+    result's room_choice lists every candidate with prepared/error. Its status is error when no
+    candidate could be prepared (the model must not be called)."""
     task_dir = out / rec["task_id"]
     task_dir.mkdir(parents=True, exist_ok=True)
     result = new_result(rec, args)
+    furniture = [o["raw_name"] for o in rec["objects"] if o["kind"] == "furniture"]
+    cands, preps = [], {}
+    for k, cand in enumerate(rec["room_candidates"]):
+        entry = {"k": k, "number": None, "source": cand["source"], "house": cand["house"], "room_id": cand.get("room_id"),
+                 "room_type": cand.get("room_type"), "score": cand.get("score"), "map": None, "prepared": False, "error": None,
+                 "furniture_bound": [], "furniture_missing": list(furniture)}
+        t0 = time.time()
+        try:
+            prep = backend.prepare_room(rec, dict(cand, k=k))
+            number = len(preps) + 1   # the room's number in the maps and the prompt: counts the rooms that loaded
+            img = Image.fromarray(np.asarray(prep["image"], dtype=np.uint8))
+            draw_topdown_map(img, prep["topdown"]["cam"], prep["bbox"], candidate_faces(prep), title=f"Room {number}") \
+                .save(task_dir / CANDIDATE_FILE.format(k=k))
+            bound = prep["room"]["existing_bodies"]
+            entry.update(number=number, map=CANDIDATE_FILE.format(k=k), prepared=True,
+                         furniture_bound=[n for n in furniture if n in bound],
+                         furniture_missing=[n for n in furniture if n not in bound])
+            preps[k] = prep
+        except Exception as e:  # noqa: BLE001 - recorded, the other candidates go on
+            entry["error"] = f"{type(e).__name__}: {e}"
+        entry["seconds"] = round(time.time() - t0, 1)
+        cands.append(entry)
+    result["room_choice"] = {"candidates": cands, "chosen": None, "chosen_number": None, "reason": None, "thinking": "", "answer": "",
+                             "attempts": [], "usage": None, "finish_reason": None, "error": None, "seconds": None}
+    if not preps:
+        errors = "; ".join(f"candidate {c['k'] + 1}: {c['error']}" for c in cands)
+        result.update(status="error", error="no candidate room could be prepared: " + (errors or "(no candidates)"))
+    return result, preps
+
+
+def choose_room(rec: dict, result: dict, preps: dict[int, dict], image_path: Path, task_dir: Path, args) -> int:
+    """Fill result["room_choice"] (chosen k, chosen_number as shown to the model, reason, thinking, ...)
+    and return the chosen candidate k. One prepared room is chosen without a call. Otherwise the model
+    picks from the candidate maps by the number in their titles. An invalid or failed answer falls back
+    to the first prepared room with the error recorded."""
+    choice = result["room_choice"]
+    prepared = [c for c in choice["candidates"] if c["prepared"]]
+    by_number = {c["number"]: c for c in prepared}
+    if len(prepared) == 1:
+        choice.update(chosen=prepared[0]["k"], chosen_number=prepared[0]["number"], reason="only candidate")
+        return prepared[0]["k"]
+    user_text = choice_user_text(rec, prepared, preps)
+    choice["prompt"] = {"system": CHOICE_PROMPT, "user": user_text}
+    images = [image_path] + [task_dir / c["map"] for c in prepared]
     try:
-        prep = backend.prepare_room(rec)
-    except Exception as e:  # noqa: BLE001 - recorded, the run goes on
-        result.update(status="error", error=f"room preparation failed: {type(e).__name__}: {e}")
-        return result, None
-    if prep is None:
-        missing = rec.get("_missing_existing", [])
-        result.update(status="no_room", error="no candidate room provides: " + (", ".join(missing) if missing else "(no candidates)"))
-        return result, None
-    supports = supports_for(rec, prep)
+        got = ask_model(args, CHOICE_PROMPT, user_text, images, CHOICE_SCHEMA, "room_choice", check_choice, "room choice")
+        choice.update(thinking=got["thinking"], answer=got["answer"], attempts=got["attempts"], usage=got["usage"],
+                      finish_reason=got["finish_reason"], seconds=got["seconds"])
+        ans = got["parsed"]
+        if ans is None:
+            choice["error"] = got["parse_error"]
+        elif ans["room"] not in by_number:
+            choice["error"] = f"room {ans['room']} is not one of the {len(prepared)} rooms shown"
+        else:
+            c = by_number[ans["room"]]
+            choice.update(chosen=c["k"], chosen_number=c["number"], reason=ans["reason"])
+            return c["k"]
+    except urllib.error.HTTPError as e:
+        choice["error"] = f"HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}"
+    except Exception as e:  # noqa: BLE001 - recorded, the task goes on with the first room
+        choice["error"] = f"{type(e).__name__}: {e}"
+    choice.update(chosen=prepared[0]["k"], chosen_number=prepared[0]["number"],
+                  reason=f"first prepared room (model choice failed: {choice['error']})")
+    return prepared[0]["k"]
+
+
+def bind_to_room(rec: dict, result: dict, prep: dict, task_dir: Path) -> tuple[dict, dict]:
+    """Bind the task's objects to the chosen room, draw and save its map (room_topdown.png) and fill
+    the room fields of the result. Returns (the record with bound objects, supports)."""
+    bound = bind_furniture(rec, prep["room"]["existing_bodies"])
+    brec = dict(rec, objects=bound)
+    supports = supports_for(brec, prep)
     faces = [{"name": "surface", **prep["surface"]}] if prep.get("surface") else []
-    faces += [{"name": o["raw_name"], **f} for o in task_objects(rec) if o["kind"] == "existing"
+    faces += [{"name": o["raw_name"], **f} for o in task_objects(brec) if o["kind"] == "existing"
               for f in [(prep.get("existing_faces") or {}).get(o["raw_name"])] if f]
     cam = prep["topdown"]["cam"]
     img = Image.fromarray(np.asarray(prep["image"], dtype=np.uint8))
     draw_topdown_map(img, cam, prep["bbox"], faces).save(task_dir / MAP_FILE)
-    result.update(room=prep["room"], room_bbox=prep["bbox"], floor_z=prep.get("floor_z", FLOOR_Z), supports=supports,
+    result.update(room=prep["room"], objects=bound, room_furniture=prep.get("furniture") or [], room_bbox=prep["bbox"],
+                  floor_z=prep.get("floor_z", FLOOR_Z), supports=supports,
                   topdown={"image": MAP_FILE, "cam": cam, "width": prep["topdown"]["width"], "height": prep["topdown"]["height"]})
-    return result, supports
+    result["issues"] = [f"'{o['raw_name']}' {o['note']}" for o in bound if o["kind"] == "dropped"]
+    return brec, supports
 
 
-def run_task(rec: dict, result: dict, supports: dict | None, images_root: Path, out: Path, args, index) -> dict:
-    """The model call for a prepared task (worker thread). Writes <task>/layout.json either way."""
+def run_task(rec: dict, result: dict, preps: dict[int, dict], images_root: Path, out: Path, args, index) -> dict:
+    """The model calls for a prepared task (worker thread): room choice, binding, layout. Writes
+    <task>/layout.json either way."""
     task_dir = out / rec["task_id"]
     image_path = images_root / rec["source_image"]
-    if result["status"] in ("ok", "issues") and supports is not None:
-        user_text = build_user_text(rec, supports, result)
-        result["prompt"] = {"system": SYSTEM_PROMPT, "user": user_text}
-        if not image_path.exists():
-            result.update(status="no_image", error=f"{image_path} not found")
-        else:
-            t0 = time.time()
-            try:
-                attempts = []
-                for seed in (FIRST_SEED, FIRST_SEED + 1):
-                    resp = chat_completion(args.api_base, args.model, SYSTEM_PROMPT, user_text, [image_path, task_dir / MAP_FILE],
-                                           args.max_tokens, args.timeout, seed)
-                    finish = resp["choices"][0].get("finish_reason")
-                    attempts.append({"seed": seed, "finish_reason": finish, "usage": resp.get("usage")})
-                    if finish != "length":
-                        break
-                thinking, answer, layout, perr = parse_answer(resp)
-                result.update(thinking=thinking, answer=answer, layout=layout, attempts=attempts,
-                              usage=resp.get("usage"), finish_reason=finish)
-                if perr:
-                    result.update(status="parse_error", error=perr)
-            except urllib.error.HTTPError as e:
-                result.update(status="request_error", error=f"HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}")
-            except Exception as e:  # noqa: BLE001 - recorded, the run goes on
-                result.update(status="request_error", error=f"{type(e).__name__}: {e}")
-            if result["status"] == "ok":
-                try:
-                    kept, dropped = resolve_extras(result["layout"], index)
-                    result.update(extras_kept=kept, extras_dropped=dropped)
-                    result["issues"] = validate(result["layout"], rec, supports)
-                    if result["issues"]:
-                        result["status"] = "issues"
-                except Exception as e:  # noqa: BLE001 - a validator bug must not look like a server fault
-                    result.update(status="validation_error", error=f"{type(e).__name__}: {e}", layout=None)
-            result["seconds"] = round(time.time() - t0, 1)
+    if result["status"] == "ok" and not image_path.exists():
+        result.update(status="no_image", error=f"{image_path} not found")
+    try:
+        if result["status"] == "ok":
+            _choose_bind_layout(rec, result, preps, image_path, task_dir, args, index)
+    except Exception as e:  # noqa: BLE001 - one task's failure must not end the run after every room was prepared
+        result.update(status="error", error=f"{type(e).__name__}: {e}")
     (task_dir / "layout.json").write_text(json.dumps(result, indent=1))
     return result
+
+
+def _choose_bind_layout(rec: dict, result: dict, preps: dict[int, dict], image_path: Path, task_dir: Path, args, index) -> None:
+    """Room choice, binding and the layout call for one task, filling `result` in place."""
+    k = choose_room(rec, result, preps, image_path, task_dir, args)
+    brec, supports = bind_to_room(rec, result, preps[k], task_dir)
+    user_text = build_user_text(brec, supports, result)
+    result["prompt"] = {"system": SYSTEM_PROMPT, "user": user_text}
+    try:
+        got = ask_model(args, SYSTEM_PROMPT, user_text, [image_path, task_dir / MAP_FILE], LAYOUT_SCHEMA, "layout",
+                        check_shape, "layout")
+        result.update(thinking=got["thinking"], answer=got["answer"], layout=got["parsed"], attempts=got["attempts"],
+                      usage=got["usage"], finish_reason=got["finish_reason"], seconds=got["seconds"])
+        if got["parse_error"]:
+            result.update(status="parse_error", error=got["parse_error"])
+    except urllib.error.HTTPError as e:
+        result.update(status="request_error", error=f"HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}")
+    except Exception as e:  # noqa: BLE001 - recorded, the run goes on
+        result.update(status="request_error", error=f"{type(e).__name__}: {e}")
+    if result["status"] == "ok":
+        try:
+            kept, dropped = resolve_extras(result["layout"], index)
+            result.update(extras_kept=kept, extras_dropped=dropped)
+            result["issues"] += validate(result["layout"], brec, supports, result["room_furniture"])
+        except Exception as e:  # noqa: BLE001 - a validator bug must not look like a server fault
+            result.update(status="validation_error", error=f"{type(e).__name__}: {e}", layout=None)
+    if result["status"] == "ok" and result["issues"]:
+        result["status"] = "issues"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -648,16 +848,21 @@ def main(argv: list[str] | None = None) -> int:
     results: dict[str, dict] = {}
     futures = []
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
-        for rec in chosen:  # rooms one at a time here, model calls in the pool as each room is ready
+        for rec in chosen:  # rooms one at a time here, model calls in the pool as each task's rooms are ready
             t0 = time.time()
-            result, supports = prepare(rec, backend, out, args)
-            print(f"prepared {rec['task_id']} {rec['scene']:<14} {result['status']:<10} {time.time() - t0:5.1f}s"
+            result, preps = prepare_candidates(rec, backend, out, args)
+            cands = result["room_choice"]["candidates"]
+            print(f"prepared {rec['task_id']} {rec['scene']:<14} {len(preps)}/{len(cands)} rooms {time.time() - t0:5.1f}s  "
+                  + " ".join(f"{c['source']}:{c['house']}{'' if c['prepared'] else '(failed)'}" for c in cands)
                   + (f"  {result['error'][:80]}" if result.get("error") else ""), flush=True)
-            futures.append(ex.submit(run_task, rec, result, supports, images_root, out, args, index))
+            futures.append(ex.submit(run_task, rec, result, preps, images_root, out, args, index))
         for fut in futures:
             res = fut.result()
             results[res["task_id"]] = res
-            print(f"{res['task_id']} {res['scene']:<14} {res['status']:<13} {res['seconds'] or 0:>6}s"
+            ch = res.get("room_choice") or {}
+            room = res.get("room") or {}
+            print(f"{res['task_id']} {res['scene']:<14} {res['status']:<13} {res['seconds'] or 0:>6}s  "
+                  f"room {ch.get('chosen_number') or '-'}: {room.get('source', '')} {room.get('house', '')} {room.get('room_id') or ''}"
                   + (f"  {res['error'][:80]}" if res.get("error") else "")
                   + (f"  issues: {len(res['issues'])}" if res.get("issues") else ""), flush=True)
 
@@ -667,11 +872,12 @@ def main(argv: list[str] | None = None) -> int:
         notes = (res.get("layout") or {}).get("notes", "")
         task_dir = out / rec["task_id"]
         cam = (res.get("topdown") or {}).get("cam")
+        brec = dict(rec, objects=res.get("objects") or [o for o in rec["objects"] if o["kind"] != "furniture"], room=res.get("room"))
         try:
-            panel = review_image(rec, images_root / rec["source_image"], task_dir / MAP_FILE, cam, res.get("layout"),
-                                 res.get("supports") or {}, res["issues"], notes, res["status"])
+            panel = review_image(brec, images_root / rec["source_image"], task_dir / MAP_FILE, cam, res.get("layout"),
+                                 res.get("supports") or {}, res["issues"], notes, res["status"], task_dir, res.get("room_choice"))
         except Exception as e:  # noqa: BLE001 - one bad panel must not cost the run its sheets
-            panel = review_image(rec, None, None, None, None, {}, res["issues"] + [f"review drawing failed: {e}"], notes, res["status"])
+            panel = review_image(brec, None, None, None, None, {}, res["issues"] + [f"review drawing failed: {e}"], notes, res["status"])
         panel.save(review / f"{rec['task_id']}.png")
         panels.append(panel)
         if len(panels) == SHEET_COLS * SHEET_ROWS:
@@ -680,9 +886,12 @@ def main(argv: list[str] | None = None) -> int:
             panels = []
         lay = res.get("layout") or {}
         room = res.get("room") or {}
+        ch = res.get("room_choice") or {}
         rows.append({"task_id": rec["task_id"], "scene": rec["scene"], "status": res["status"],
-                     "house": room.get("house", ""), "room_id": room.get("room_id") or "",
-                     "objects": len(task_objects(rec)), "returned": len(lay.get("objects", [])),
+                     "source": room.get("source", ""), "house": room.get("house", ""), "room_id": room.get("room_id") or "",
+                     "candidates": sum(1 for c in ch.get("candidates", []) if c.get("prepared")),
+                     "chosen": ch.get("chosen_number") or "", "reason": ch.get("reason") or "",
+                     "objects": len(task_objects(brec)), "returned": len(lay.get("objects", [])),
                      "visible": sum(bool(e.get("visible")) for e in lay.get("objects", [])),
                      "extras_kept": res.get("extras_kept", 0), "extras_dropped": res.get("extras_dropped", 0),
                      "finish_reason": res.get("finish_reason") or "", "seconds": res.get("seconds"),

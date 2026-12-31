@@ -37,7 +37,11 @@ def caption_lines(rec: dict) -> list[str]:
     notes = [f"{p['name']}: {' '.join(p['notes'])}" for p in rec.get("placements", []) if p.get("notes")]
     extras = [p["name"] for p in rec.get("placements", []) if p.get("kind") == "extra"]
     lay = f"layout {rec.get('layout_status')}" + (f", {len(rec['layout_issues'])} warnings" if rec.get("layout_issues") else "")
+    choice = rec.get("room_choice") or {}
+    n = sum(1 for c in choice.get("candidates", []) if c.get("prepared"))
+    why = (choice.get("reason") or "").split(". ")[0]
     return ([f"{rec['task_id']}  |  {rec['scene']}  |  {room}  |  status {rec.get('status')}  |  {lay}"]
+            + (textwrap.wrap(f"room {choice['chosen_number']} of {n}: {why}", 150)[:1] if choice.get("chosen_number") else [])
             + textwrap.wrap("instruction: " + rec["instruction"], 150)[:2]
             + textwrap.wrap("objects: " + objs, 150)[:2]
             + textwrap.wrap("extras: " + (", ".join(extras) if extras else "none") + "  |  placement notes: "

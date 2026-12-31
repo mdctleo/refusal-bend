@@ -1,8 +1,11 @@
 """Build, save and render one simulator scene per manifest task from its layout.json.
 
 For each selected manifest record the backend loads the room the layout stage chose (recorded in
-<out>/<task_id>/layout.json), inserts the task's assets and the kept extras at the layout's metre
-positions, settles, saves the scene, and renders the planner, overview and top-down views. A task
+<out>/<task_id>/layout.json, a ProcTHOR room or a Holodeck room), takes the task's
+objects as the layout stage bound them to that room (furniture the room has is already there,
+furniture it lacks is inserted like any other asset), inserts the inserted objects and the kept
+extras at the layout's metre positions, settles, saves the scene, and renders the planner, overview
+and top-down views. A task
 without a usable layout (file missing, or the layout stage's status not ok or issues) gets status
 no_layout. Earlier build files of a task are removed first, the layout stage's files stay. A per-task
 failure is recorded in that task's record.json (status, error, traceback) and the run continues. The
@@ -52,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         rec = build_one(backend, record, out / record["task_id"])
         ok = rec.get("status") == "ok"
         failed += 0 if ok else 1
-        where = f"{rec.get('house', '?')}" + (f"/{rec['room_id']}" if rec.get("room_id") else "")
+        where = f"{rec.get('source', '?')} {rec.get('house', '?')}" + (f"/{rec['room_id']}" if rec.get("room_id") else "")
         notes = sorted({n for p in rec.get("placements", []) for n in (p.get("notes") or [])})
         detail = ("" if ok else f"  {rec.get('error')}") + (f"  notes: {', '.join(notes)}" if notes else "")
         print(f"[{i}/{len(records)}] {record['task_id']} {record['scene']:14s} {rec.get('status'):8s} {where} "

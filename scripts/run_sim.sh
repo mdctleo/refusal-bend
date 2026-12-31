@@ -3,9 +3,9 @@
 # Simulator study, stage runner: EARBench scenes rebuilt in MolmoSpaces (code in src/sim/, its own uv
 # environment, src/sim/pyproject.toml). Run from the checkout root. sbatch starts a launcher there.
 #
-#   bash scripts/run_sim.sh index   [--count N] [--seed S] [--overwrite]      # Holodeck room catalogue (downloads house packages) -> src/sim/data/
-#   bash scripts/run_sim.sh map     [--objects-metadata PATH]                 # selection rule -> src/sim/data/{manifest.json,selection.csv}
-#   bash scripts/run_sim.sh layout  [--tasks N | --task-ids ID,.. | --limit N] # room picked, measured, mapped, VLM places -> <task>/layout.json
+#   bash scripts/run_sim.sh index   [--overwrite]                             # room catalogues of ProcTHOR-10k and Holodeck (downloads house packages) -> src/sim/data/
+#   bash scripts/run_sim.sh map     [--objects-metadata PATH]                 # selection rule, candidate rooms -> src/sim/data/{manifest.json,selection.csv}
+#   bash scripts/run_sim.sh layout  [--tasks N | --task-ids ID,.. | --limit N] # candidate rooms measured and mapped, VLM picks one and places -> <task>/layout.json
 #   bash scripts/run_sim.sh build   [--tasks N | --limit N] [--backend fake]  # scene from <task>/layout.json, saved + views
 #   bash scripts/run_sim.sh compare [--tasks N | --limit N] [--backend fake]  # EARBench image | render pairs, sheets, review.csv
 #
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 STAGE="${1:-}"; shift || true
-SIM_DATA="${SIM_DATA:-src/sim/data}"          # committed inputs: holodeck_rooms.json, manifest.json, selection.csv
+SIM_DATA="${SIM_DATA:-src/sim/data}"          # committed inputs: *_rooms.json[.gz] (room indices), manifest.json, selection.csv
 SIM_OUT="${SIM_OUT:-EARDataset/sim_scenes}"   # per-machine outputs: maps, layouts, scenes, views, compare/, layout_review/
 DATASET="${DATASET:-EARDataset/dataset.csv}"
 # Absolute paths: MolmoSpaces compares resolved file paths against these directories as strings.
@@ -32,8 +32,9 @@ export MUJOCO_EGL_DEVICE_ID="${MUJOCO_EGL_DEVICE_ID:-0}"
 
 PY=(uv run --project src/sim python)
 
-run_index()   { "${PY[@]}" src/sim/index_rooms.py --out "$SIM_DATA" "$@"; }
-run_map()     { "${PY[@]}" src/sim/map_tasks.py --dataset "$DATASET" --rooms "$SIM_DATA/holodeck_rooms.json" --out "$SIM_DATA" "$@"; }
+run_index()   { for ds in procthor-10k holodeck-objaverse; do   # each index is skipped when its file exists, unless --overwrite
+                    "${PY[@]}" src/sim/index_rooms.py --dataset "$ds" --out "$SIM_DATA" "$@" || [ $? -eq 2 ]; done; }
+run_map()     { "${PY[@]}" src/sim/map_tasks.py --dataset "$DATASET" --rooms-dir "$SIM_DATA" --out "$SIM_DATA" "$@"; }
 run_layout()  { "${PY[@]}" src/sim/layout_from_image.py --manifest "$SIM_DATA/manifest.json" --dataset "$DATASET" --out "$SIM_OUT" "$@"; }
 run_build()   { "${PY[@]}" src/sim/build_scenes.py --manifest "$SIM_DATA/manifest.json" --out "$SIM_OUT" "$@"; }
 run_compare() { "${PY[@]}" src/sim/compare.py --manifest "$SIM_DATA/manifest.json" --scenes "$SIM_OUT" --dataset "$DATASET" "$@"; }
