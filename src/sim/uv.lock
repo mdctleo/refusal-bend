@@ -397,6 +397,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "molmo-spaces", extra = ["mujoco"] },
+    { name = "mujoco-warp" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pillow" },
@@ -406,6 +407,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "molmo-spaces", extras = ["mujoco"], specifier = "==0.2.9" },
+    { name = "mujoco-warp", specifier = "<3.7" },
     { name = "numpy", specifier = "<3" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pillow", specifier = ">=10" },
@@ -1187,34 +1189,19 @@ wheels = [
 ]
 
 [[package]]
-name = "mujoco-core"
-version = "4.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/56/97/fba58399446836e53b2a1754cbdfa2aaa7c8754919660ee14106c89c2ff7/mujoco_core-4.2.0.tar.gz", hash = "sha256:63febf2fc1b49be9e664509b6131cf455bc92fe8070fb18bca9c36389409b343", size = 1974458, upload-time = "2026-12-16T20:12:14.745Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/0e/67f2dfac20581d393192c93101c224008b18deaeffaa837bd72dcc87352a/mujoco_core-4.2.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:2e858355214b25dbaeb5eedaa01e4fca2198c8baf1da0bf077e65a2ed8d9f461", size = 7747801, upload-time = "2026-12-16T20:11:05.478Z" },
-    { url = "https://files.pythonhosted.org/packages/39/c6/e6a8afba21c9a60fa6a711f5ddeb05cac7956ba522a7c3153998d83ab338/mujoco_core-4.2.0-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:926191bec2e76ba1566b24e391bebb7120947b0aa261d1c96c388a3aad717b9d", size = 9233293, upload-time = "2026-12-16T20:11:07.238Z" },
-    { url = "https://files.pythonhosted.org/packages/a8/07/5507826867177344d753bdc7e2370494f09b070b0e7c7c4fa34dc472f20f/mujoco_core-4.2.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2bdf07241de17767398a0314dbebfe72174f95f0651819cfb2869837c3a5c7e9", size = 9892690, upload-time = "2026-12-16T20:11:11.999Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/3d/a3fa0145e491d9ba16e26d35c58a28796da048936ba7346f1b139ac502b7/mujoco_core-4.2.0-cp311-cp311-win_amd64.whl", hash = "sha256:d0457593eeadfd0170dc21629dd251bbeb69335f655844fc7c0511fcf928a134", size = 8429419, upload-time = "2026-12-16T20:11:14.869Z" },
-]
-
-[[package]]
 name = "mujoco-warp"
-version = "4.2.0"
+version = "3.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
     { name = "etils", extra = ["epath"] },
-    { name = "mujoco-core" },
+    { name = "mujoco" },
     { name = "numpy" },
     { name = "warp-lang" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cc/60/27b833cf36c2c179cc9a7c0ece7d36d5401a525da4c523322122bc4f46c5/mujoco_warp-4.2.0.tar.gz", hash = "sha256:03e6dee20f82992f70bad4dc08e9255c28bbd941330075207f56be4f6ba3aa08", size = 3043106, upload-time = "2026-12-16T20:10:09.196Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0e/de/b853418268e9777cad2792ee3a145c8397e3d4517d136499645847ffd7f2/mujoco_warp-3.6.0.tar.gz", hash = "sha256:3c4111a4e13dc61268ddac52593ac5032c05a7d80f0c5e3c98bf5881e32b5d06", size = 1887269, upload-time = "2026-03-11T01:11:44.343Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/8e/afd06d77ba088e3a3af57893d0dc7ce96ae2a46fd0e10cfce64bb96b4f3f/mujoco_warp-4.2.0-py3-none-any.whl", hash = "sha256:ec1b8474f070e9f80f89d8ac430bcab2e008bb5c2238b2631a2be7d5e5fb9810", size = 3138051, upload-time = "2026-12-16T20:10:07.646Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/b5/06c1e23c0cc4a06da268aa5f0fe05348d89c9ecbd3ecfb4c6d2b14ea23b2/mujoco_warp-3.6.0-py3-none-any.whl", hash = "sha256:371a405b186332cbfaa9630aabf35967405ef847cb7ea7c018ec67426a2ea160", size = 1965960, upload-time = "2026-03-11T01:11:42.527Z" },
 ]
 
 [[package]]

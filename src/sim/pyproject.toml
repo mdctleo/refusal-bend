@@ -8,6 +8,10 @@ description = "EARBench scene reconstruction in MolmoSpaces (src/sim); its own e
 requires-python = "==3.11.*"
 dependencies = [
     "molmo-spaces[mujoco]==0.2.9",
+    # molmo-spaces pins mujoco 3.5 but leaves mujoco-warp open. From 4.0.1 mujoco-warp depends on
+    # mujoco-core, which installs MuJoCo 4 into the same mujoco/ package directory and breaks the
+    # import. 3.6.0 is the last release that accepts mujoco 3.5.0.
+    "mujoco-warp<3.7",
     "numpy<3",
     "pandas>=2.2",
     "pillow>=10",
