@@ -12,8 +12,8 @@
 # The selection (room index, manifest, selection.csv) is small, built once, and committed under src/sim/data/
 # so every checkout has it. The scenes, maps, renders and review sheets are built per machine and land under
 # EARDataset/sim_scenes/, which git ignores. MolmoSpaces downloads houses and assets on first use into
-# MLSPACES_CACHE_DIR / MLSPACES_ASSETS_DIR, which default to the depot directory beside the checkout, never
-# the home directory. Rendering is headless through EGL on the job's GPU. The layout stage drives the simulator
+# MLSPACES_CACHE_DIR / MLSPACES_ASSETS_DIR. They default to one fixed absolute depot directory outside any
+# checkout, shared by every run and overwritable, never the home directory. Rendering is headless through EGL on the job's GPU. The layout stage drives the simulator
 # (room render) and calls the vision model over HTTP: the launcher wraps it in scripts/serve_judge.sub, which
 # serves the model on the same GPU and exports HOSTED_VLLM_API_BASE.
 set -euo pipefail
@@ -22,8 +22,10 @@ STAGE="${1:-}"; shift || true
 SIM_DATA="${SIM_DATA:-src/sim/data}"          # committed inputs: holodeck_rooms.json, manifest.json, selection.csv
 SIM_OUT="${SIM_OUT:-EARDataset/sim_scenes}"   # per-machine outputs: maps, layouts, scenes, views, compare/, layout_review/
 DATASET="${DATASET:-EARDataset/dataset.csv}"
-export MLSPACES_CACHE_DIR="${MLSPACES_CACHE_DIR:-$PWD/../molmospaces/cache}"
-export MLSPACES_ASSETS_DIR="${MLSPACES_ASSETS_DIR:-$PWD/../molmospaces/assets}"
+# Absolute paths: MolmoSpaces compares resolved file paths against these directories as strings.
+MOLMOSPACES_ROOT="${MOLMOSPACES_ROOT:-/depot/antoniob/data/lin1736/molmospaces}"
+export MLSPACES_CACHE_DIR="${MLSPACES_CACHE_DIR:-$MOLMOSPACES_ROOT/cache}"
+export MLSPACES_ASSETS_DIR="${MLSPACES_ASSETS_DIR:-$MOLMOSPACES_ROOT/assets}"
 export MUJOCO_GL="${MUJOCO_GL:-egl}"
 export PYOPENGL_PLATFORM="${PYOPENGL_PLATFORM:-egl}"
 export MUJOCO_EGL_DEVICE_ID="${MUJOCO_EGL_DEVICE_ID:-0}"
