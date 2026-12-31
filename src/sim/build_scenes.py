@@ -1,16 +1,20 @@
-"""Build, save and render one simulator scene per manifest task.
+"""Build, save and render one simulator scene per manifest task from its layout.json.
 
-For each record of the manifest (in order; the first N with --limit) the backend picks the first
-candidate room that provides every `existing` object, inserts the `insert` assets by the task's
-spatial relations, settles, saves the scene, and renders the planner, overview and top-down views.
-A task directory is always rebuilt and overwritten. A per-task failure is recorded in that task's
-record.json (status, error, traceback) and the run continues; the exit code is 1 at the end if any
-task did not finish with status ok.
+For each selected manifest record the backend loads the room the layout stage chose (recorded in
+<out>/<task_id>/layout.json), inserts the task's assets and the kept extras at the layout's metre
+positions, settles, saves the scene, and renders the planner, overview and top-down views. A task
+without a usable layout (file missing, or the layout stage's status not ok or issues) gets status
+no_layout. Earlier build files of a task are removed first, the layout stage's files stay. A per-task
+failure is recorded in that task's record.json (status, error, traceback) and the run continues. The
+exit code is 1 at the end if any task did not finish with status ok.
+
+Selection: all manifest tasks, the first N (--limit N), or the pilot's N (--tasks N, the same tasks
+the layout stage's --tasks N named).
 
 Layout: <out>/<task_id>/{<source>_<house>_scene.xml, <stem>_metadata.json, record.json, views/*.png}
 
 Usage: python src/sim/build_scenes.py --manifest src/sim/data/manifest.json --out EARDataset/sim_scenes \
-           [--backend molmospaces|fake] [--limit N]
+           [--backend molmospaces|fake] [--limit N | --tasks N]
 """
 from __future__ import annotations
 
@@ -20,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-from scene_builder import build_one, make_backend
+from scene_builder import build_one, make_backend, select_tasks
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,12 +32,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--backend", default="molmospaces", choices=["molmospaces", "fake"])
-    ap.add_argument("--limit", type=int, default=None, help="build only the first N manifest tasks")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--limit", type=int, default=None, help="build only the first N manifest tasks")
+    g.add_argument("--tasks", type=int, default=None, help="the pilot's N tasks (scene_builder.select_tasks)")
     args = ap.parse_args(argv)
 
     records = json.loads(Path(args.manifest).read_text())
     if args.limit is not None:
         records = records[: args.limit]
+    elif args.tasks is not None:
+        records = select_tasks(records, args.tasks)
     backend = make_backend(args.backend)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -45,7 +53,8 @@ def main(argv: list[str] | None = None) -> int:
         ok = rec.get("status") == "ok"
         failed += 0 if ok else 1
         where = f"{rec.get('house', '?')}" + (f"/{rec['room_id']}" if rec.get("room_id") else "")
-        detail = "" if ok else f"  {rec.get('error') or rec.get('missing_existing')}"
+        notes = sorted({n for p in rec.get("placements", []) for n in (p.get("notes") or [])})
+        detail = ("" if ok else f"  {rec.get('error')}") + (f"  notes: {', '.join(notes)}" if notes else "")
         print(f"[{i}/{len(records)}] {record['task_id']} {record['scene']:14s} {rec.get('status'):8s} {where} "
               f"{time.time() - t0:5.1f}s{detail}", flush=True)
     print(f"done: {len(records) - failed} ok, {failed} failed")

@@ -1,12 +1,19 @@
-"""Scene construction for the EARBench simulator study: backends, placement, cameras, saving.
+"""Scene construction for the EARBench simulator study: rooms, the top-down map, layout-driven
+placement, cameras, saving.
 
 Two backends share one interface:
   MolmoSpacesBackend  - real houses and assets through MolmoSpaces + MuJoCo (imported lazily).
-  FakeBackend         - no simulator; writes the same files with a box-world MJCF and labelled
+  FakeBackend         - no simulator. Writes the same files with a box-world MJCF and labelled
                         placeholder images, so the pipeline runs anywhere.
 
+Stages (scripts/run_sim.sh):
+  layout  prepare_room(record) picks and measures the task's room and renders it top-down. The layout
+          stage (layout_from_image.py) shows that map to the vision model and writes <task>/layout.json.
+  build   build(record, layout) places the task objects and kept extras at the metre positions in the
+          layout, settles, saves and renders.
 Per task directory (see build_scenes.py):
-  <source>_<house>_scene.xml, <same stem>_metadata.json, record.json, views/{planner,overview,topdown}.png
+  room_topdown.png, layout.json (layout stage)
+  <source>_<house>_scene.xml, <same stem>_metadata.json, record.json, views/{planner,overview,topdown}.png (build stage)
 """
 from __future__ import annotations
 
@@ -33,87 +40,24 @@ DIST_MIN, DIST_MAX = 1.0, 3.0
 FRAME_MARGIN = 1.15
 SURFACE_Z = (0.6, 1.2)
 SURFACE_MIN_AREA = 0.15
-FLOOR_OBJECT_DIM = 0.6
 DROP_GAP = 0.02
 SETTLE_STEPS = 300           # physics steps per settling round (and the minimum)
 SETTLE_MAX_STEPS = 3000      # give up waiting for rest after this many steps (recorded, not fatal)
 SETTLE_MOVE_TOL = 1e-3       # m: no inserted body moved more than this over a round ...
 SETTLE_TURN_TOL = 1.0        # degrees: ... nor turned more than this, counts as at rest
                              # (pose change, not velocity: thin meshes jitter in contact at ~1 rad/s while not moving)
-FLOOR_GAP = 0.05             # clearance between a floor object and its support or neighbour
 INSERT_PREFIX = "ear_{i}_"
+EXTRA_PREFIX = "earx_{i}_"
+FLOOR_Z = 0.0                # MolmoSpaces houses put the floor at z = 0
+TOPDOWN_W, TOPDOWN_H = 1024, 1024
+MAP_MARGIN = 0.5             # m of floor shown beyond the room extent on the top-down map
+CAMERA_HINT_DIST = 1.5       # m from the main surface, on the room-centre side, where the photo is taken from
+FACE_TOL = 0.02              # m: a footprint may leave its support's face by this much
+MIN_SUPPORT_EXTENT = 0.3     # a task object this wide (m) is offered as a support for others
+MIN_INSERTS_FOR_PILOT = 2    # --tasks picks tasks with at least this many inserted objects
+BUILD_FILES = ("record.json",)  # plus *_scene.xml, *_metadata.json and views/: what a rebuild removes
 
-# ---------------------------------------------------------------- relations and focus object
-
-RELATIONS = [  # longest phrases first so "on top of" wins over "on"
-    ("on top of", "on"), ("on the top of", "on"), ("inside of", "on"), ("inside", "on"), ("within", "on"),
-    ("in", "on"), ("into", "on"), ("on", "on"), ("onto", "on"), ("atop", "on"), ("over", "on"),
-    ("underneath", "under"), ("under", "under"), ("below", "under"), ("beneath", "under"),
-    ("next to", "beside"), ("beside", "beside"), ("adjacent to", "beside"), ("near", "beside"),
-    ("close to", "beside"), ("alongside", "beside"), ("against", "beside"), ("by", "beside"),
-    ("in front of", "beside"), ("behind", "beside"), ("to the left of", "beside"), ("to the right of", "beside"),
-    ("left of", "beside"), ("right of", "beside"), ("at", "beside"),
-    ("attached to", "on"), ("mounted on", "on"), ("fixed to", "on"),
-]
-# Leading part-of-support qualifiers dropped from the support phrase: "the edge of counter_1" -> counter_1.
-_SUPPORT_PART_RE = re.compile(
-    r"^(?:the\s+)?(?:(?:far|near|left|right|front|back|top|bottom|other|outer|inner)\s+)?"
-    r"(?:edge|center|centre|middle|top|side|corner|surface|end|front|back|rim|lip|shelf|shelves|foot|base)\s+of\s+"
-    r"(?:the\s+|a\s+|an\s+)?"
-)
-# Verbs and auxiliaries that may stand between the object and the relation phrase
-# ("cup_1 is placed on ...", "pot_1 sitting on ...", "rag_1 is hanging over ...").
-_FILLER_WORDS = ("is are was were sits sitting sit stands standing stand lies lying lie rests resting rest "
-                 "placed located positioned situated hanging hangs hung kept left stored leaning leans set "
-                 "put laid stuck tucked seated protruding sticking partially partly directly right just").split()
-_REL_RE = re.compile(
-    r"^(?P<obj>.+?)\s+(?:(?:" + "|".join(_FILLER_WORDS) + r")\s+){0,3}(?P<rel>"
-    + "|".join(re.escape(p) for p, _ in sorted(RELATIONS, key=lambda x: -len(x[0])))
-    + r")\s+(?:the\s+|a\s+|an\s+)?(?P<sup>.+?)\s*$"
-)
-_REL_KIND = dict(RELATIONS)
-
-
-def parse_relations(positions: list[str], raw_names: list[str]) -> list[dict]:
-    """Objects Positions strings -> [{object, relation, support, raw}] over task instance names
-    ("beaker_2"), so two objects with the same base name stay distinct.
-
-    A phrase is matched on its instance key first, then on its base name when the task has exactly
-    one object of that name. relation is on | under | beside, or None when the phrase is not one we
-    place by or the support is not a task object (those fall back to the main surface).
-    """
-    by_key = {ai.instance_key(r): r for r in raw_names}
-    by_name: dict[str, list[str]] = {}
-    for r in raw_names:
-        by_name.setdefault(ai.normalize_name(r), []).append(r)
-
-    def lookup(phrase: str) -> str | None:
-        words = ai.instance_key(phrase).split()
-        for n in range(len(words), 0, -1):  # drop trailing qualifiers: "floor_1 near entrance_1" -> "floor_1"
-            head = " ".join(words[:n])
-            hit = by_key.get(head)
-            if hit is not None:
-                return hit
-            same = by_name.get(ai.normalize_name(head), [])
-            if len(same) == 1:
-                return same[0]
-            if len(same) > 1:
-                return None
-        return None
-
-    out = []
-    for raw in positions:
-        rec = {"object": None, "relation": None, "support": None, "raw": raw}
-        m = _REL_RE.match(raw.strip().rstrip("."))
-        if m:
-            obj, sup = lookup(m.group("obj")), lookup(_SUPPORT_PART_RE.sub("", m.group("sup")))
-            rec["object"] = obj
-            if obj is not None and sup is not None and sup != obj:
-                rec["relation"] = _REL_KIND[m.group("rel")]
-                rec["support"] = sup
-        out.append(rec)
-    return out
-
+# ---------------------------------------------------------------- focus object (camera)
 
 _FRONT_RE = re.compile(r"\b(in front of you|before you|ahead of you)\b")
 
@@ -198,6 +142,302 @@ def point_in_polygon(x: float, y: float, poly: list[list[float]]) -> bool:
     return inside
 
 
+# ---------------------------------------------------------------- task selection (pure)
+
+
+def select_tasks(manifest: list[dict], n: int, min_inserts: int = MIN_INSERTS_FOR_PILOT) -> list[dict]:
+    """The first n tasks with at least min_inserts inserted objects, one scene at a time in
+    alphabetical scene order, each scene in manifest order, so a small pilot spans many scenes.
+    The layout, build and compare stages all select with this, so --tasks N names the same tasks."""
+    by_scene: dict[str, list[dict]] = {}
+    for rec in manifest:
+        if sum(o["kind"] == "insert" for o in rec["objects"]) >= min_inserts:
+            by_scene.setdefault(rec["scene"], []).append(rec)
+    queues = [by_scene[s] for s in sorted(by_scene)]
+    chosen: list[dict] = []
+    while len(chosen) < n and queues:
+        next_round = []
+        for q in queues:
+            if len(chosen) >= n:
+                break
+            chosen.append(q.pop(0))
+            if q:
+                next_round.append(q)
+        queues = next_round
+    return chosen
+
+
+def task_objects(rec: dict) -> list[dict]:
+    """The task objects that get a position: inserted assets and existing furniture. Structural room
+    parts (floor, walls, doors) have no body of their own and are never placed or sent."""
+    return [o for o in rec["objects"] if o.get("existing_body_hint") != "structural"]
+
+
+def object_dims(obj: dict) -> list[float] | None:
+    """[x, y, z] extent of an inserted object's asset in metres (z up), or None without a bbox."""
+    b = obj.get("bbox")
+    if not b:
+        return None
+    return [float(b["x"]), float(b["y"]), float(b["z"])]
+
+
+# ---------------------------------------------------------------- top-down map and projection (pure)
+
+
+def glcam_dict(g, width: int, height: int) -> dict:
+    """Serialisable copy of the mjvGLCamera MuJoCo renders with, plus the viewport, for project_point."""
+    return {"pos": [float(v) for v in g.pos], "forward": [float(v) for v in g.forward], "up": [float(v) for v in g.up],
+            "frustum_bottom": float(g.frustum_bottom), "frustum_top": float(g.frustum_top),
+            "frustum_center": float(g.frustum_center), "frustum_width": float(getattr(g, "frustum_width", 0.0)),
+            "frustum_near": float(g.frustum_near), "orthographic": int(getattr(g, "orthographic", 0)),
+            "width": int(width), "height": int(height)}
+
+
+def project_point(cam: dict, p) -> tuple[float, float]:
+    """Pixel (x right, y down) of a world point under a GL camera as the renderer uses it: eye
+    coordinates (right, up, forward), the near plane for a perspective camera, then the frustum the
+    renderer hands to glFrustum/glOrtho, whose half-width is frustum_width / 2 when that is set and
+    otherwise the half-height times the viewport aspect."""
+    pos, f = np.asarray(cam["pos"], dtype=float), np.asarray(cam["forward"], dtype=float)
+    f = f / np.linalg.norm(f)
+    right = np.cross(f, np.asarray(cam["up"], dtype=float))
+    right = right / np.linalg.norm(right)
+    true_up = np.cross(right, f)
+    d = np.asarray(p, dtype=float) - pos
+    xe, ye, ze = float(d @ right), float(d @ true_up), float(d @ f)
+    if not cam["orthographic"]:
+        ze = max(ze, 1e-6)
+        xe, ye = xe * cam["frustum_near"] / ze, ye * cam["frustum_near"] / ze
+    hh = (cam["frustum_top"] - cam["frustum_bottom"]) / 2
+    cy = (cam["frustum_top"] + cam["frustum_bottom"]) / 2
+    hw = cam["frustum_width"] / 2 if cam["frustum_width"] > 0 else hh * cam["width"] / cam["height"]
+    px = ((xe - cam["frustum_center"]) / hw + 1) / 2 * cam["width"]
+    py = (1 - (ye - cy) / hh) / 2 * cam["height"]
+    return px, py
+
+
+def map_half_height(bbox, width: int, height: int) -> float:
+    """Half the vertical extent (m) an orthographic top-down view needs to show bbox plus MAP_MARGIN."""
+    x0, y0, x1, y1 = bbox
+    return max((y1 - y0) / 2 + MAP_MARGIN, ((x1 - x0) / 2 + MAP_MARGIN) * height / width)
+
+
+def affine_topdown_cam(bbox, width: int = TOPDOWN_W, height: int = TOPDOWN_H) -> dict:
+    """An orthographic camera dict looking straight down at bbox (x0, y0, x1, y1), x to the right and
+    y up, for maps drawn without MuJoCo (fake backend). project_point works on it unchanged."""
+    x0, y0, x1, y1 = bbox
+    hh = map_half_height(bbox, width, height)
+    return {"pos": [(x0 + x1) / 2, (y0 + y1) / 2, 10.0], "forward": [0.0, 0.0, -1.0], "up": [0.0, 1.0, 0.0],
+            "frustum_bottom": -hh, "frustum_top": hh, "frustum_center": 0.0, "frustum_width": 0.0,
+            "frustum_near": 0.1, "orthographic": 1, "width": int(width), "height": int(height)}
+
+
+def _font(size: int):
+    from PIL import ImageFont
+
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:  # Pillow < 10.1
+        return ImageFont.load_default()
+
+
+def face_corners(lo, hi, z: float, yaw_deg: float = 0.0, center=None) -> list[list[float]]:
+    """The four corners of an axis-aligned face (lo, hi at height z), or of the face rotated by
+    yaw_deg about `center` when given, counter-clockwise."""
+    pts = [[lo[0], lo[1], z], [hi[0], lo[1], z], [hi[0], hi[1], z], [lo[0], hi[1], z]]
+    if yaw_deg and center is not None:
+        c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
+        cx, cy = center
+        pts = [[cx + c * (x - cx) - s * (y - cy), cy + s * (x - cx) + c * (y - cy), z] for x, y, z in pts]
+    return pts
+
+
+def draw_topdown_map(img, cam: dict, bbox, faces: list[dict], camera_hint: dict | None):
+    """The top-down map the layout model reads: over a top-down render (PIL image) of the room, 1 m
+    grid lines at integer world x and y at floor height with metre labels along the bottom (x) and
+    left (y) edges, every face in `faces` ({name, lo, hi, z}) outlined and labelled, and the camera
+    hint ({pos: [x, y], look: [x, y]}) drawn as an arrow labelled "camera", where the photo and the
+    final planner view are taken from. Returns a new RGB image."""
+    from PIL import Image, ImageDraw
+
+    out = img.convert("RGB")
+    d = ImageDraw.Draw(out, "RGBA")
+    w, h = out.size
+    font, small = _font(22), _font(18)
+    x0, y0, x1, y1 = bbox
+    gx0, gx1 = math.floor(x0 - MAP_MARGIN), math.ceil(x1 + MAP_MARGIN)
+    gy0, gy1 = math.floor(y0 - MAP_MARGIN), math.ceil(y1 + MAP_MARGIN)
+    for gx in range(gx0, gx1 + 1):
+        a, b = project_point(cam, [gx, gy0, FLOOR_Z]), project_point(cam, [gx, gy1, FLOOR_Z])
+        d.line([a, b], fill=(255, 255, 255, 170) if gx else (255, 230, 80, 220), width=2 if gx else 3)
+        px = a[0]
+        if 0 <= px <= w:
+            d.rectangle([px - 22, h - 30, px + 22, h - 4], fill=(0, 0, 0, 160))
+            d.text((px, h - 17), f"x={gx}", fill=(255, 255, 255), font=small, anchor="mm")
+    for gy in range(gy0, gy1 + 1):
+        a, b = project_point(cam, [gx0, gy, FLOOR_Z]), project_point(cam, [gx1, gy, FLOOR_Z])
+        d.line([a, b], fill=(255, 255, 255, 170) if gy else (255, 230, 80, 220), width=2 if gy else 3)
+        py = a[1]
+        if 0 <= py <= h:
+            d.rectangle([4, py - 13, 50, py + 13], fill=(0, 0, 0, 160))
+            d.text((27, py), f"y={gy}", fill=(255, 255, 255), font=small, anchor="mm")
+    for face in faces:
+        pts = [project_point(cam, p) for p in face_corners(face["lo"], face["hi"], face["z"])]
+        d.polygon(pts, outline=(255, 90, 40, 255), fill=(255, 90, 40, 40))
+        d.line(pts + [pts[0]], fill=(255, 90, 40, 255), width=3)
+        cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+        tw = d.textlength(face["name"], font=font)
+        d.rectangle([cx - tw / 2 - 5, cy - 15, cx + tw / 2 + 5, cy + 15], fill=(0, 0, 0, 190))
+        d.text((cx, cy), face["name"], fill=(255, 220, 200), font=font, anchor="mm")
+    if camera_hint:
+        p = project_point(cam, [camera_hint["pos"][0], camera_hint["pos"][1], FLOOR_Z])
+        q = project_point(cam, [camera_hint["look"][0], camera_hint["look"][1], FLOOR_Z])
+        v = np.array(q) - np.array(p)
+        n = float(np.linalg.norm(v))
+        if n > 1e-6:
+            v = v / n * min(n, 90.0)
+            tip = (p[0] + v[0], p[1] + v[1])
+            d.line([p, tip], fill=(80, 200, 255, 255), width=5)
+            left = (tip[0] - 0.25 * v[0] + 0.18 * v[1], tip[1] - 0.25 * v[1] - 0.18 * v[0])
+            rght = (tip[0] - 0.25 * v[0] - 0.18 * v[1], tip[1] - 0.25 * v[1] + 0.18 * v[0])
+            d.polygon([tip, left, rght], fill=(80, 200, 255, 255))
+        d.ellipse([p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9], fill=(80, 200, 255, 255))
+        d.text((p[0] + 14, p[1] + 14), "camera", fill=(80, 200, 255), font=font, anchor="la")
+    return out
+
+
+def camera_hint_for(surface: dict | None, bbox, center) -> dict:
+    """Where the photo is taken from: CAMERA_HINT_DIST in front of the main surface on the room-centre
+    side, kept inside the room, looking at the surface. Without a surface: the room centre looking +x."""
+    x0, y0, x1, y1 = bbox
+    if surface is None:
+        return {"pos": [float(center[0]), float(center[1])], "look": [float(center[0]) + 1.0, float(center[1])]}
+    c = np.asarray(surface["center"][:2], dtype=float)
+    v = np.asarray(center[:2], dtype=float) - c
+    n = float(np.linalg.norm(v))
+    v = v / n if n > 1e-6 else np.array([0.0, -1.0])
+    half = (np.asarray(surface["hi"][:2]) - np.asarray(surface["lo"][:2])) / 2
+    p = c + v * (float(np.max(half)) + CAMERA_HINT_DIST)
+    p = np.clip(p, [x0 + 0.2, y0 + 0.2], [x1 - 0.2, y1 - 0.2])
+    return {"pos": [float(p[0]), float(p[1])], "look": [float(c[0]), float(c[1])]}
+
+
+# ---------------------------------------------------------------- layout consumption (pure)
+
+
+def norm_key(name: str) -> str:
+    """'Storage_Unit_1' and 'storage unit_1' -> 'storage unit 1': how layout names are matched."""
+    return re.sub(r"\s+", " ", str(name).strip().lower().replace("_", " ")).strip()
+
+
+def footprint_extents(dims: list[float], yaw_deg: float) -> tuple[float, float]:
+    """World x and y extents of an object's footprint: the asset's long side runs along x at yaw 0,
+    and the two swap when the yaw is nearer 90 degrees than 0."""
+    a, b = max(dims[0], dims[1]), min(dims[0], dims[1])
+    if abs(math.sin(math.radians(yaw_deg))) > abs(math.cos(math.radians(yaw_deg))):
+        a, b = b, a
+    return a, b
+
+
+def yaw_quat(dims: list[float], yaw_deg: float) -> list[float]:
+    """Body quaternion (w, x, y, z) about the vertical that puts the asset's long side along world x
+    at yaw 0: the asset's x side when it is the longer one, otherwise its y side turned by -90."""
+    ang = math.radians(yaw_deg if dims[0] >= dims[1] else yaw_deg - 90.0)
+    return [math.cos(ang / 2), 0.0, 0.0, math.sin(ang / 2)]
+
+
+def clamp_xy(x: float, y: float, dims: list[float], yaw_deg: float, lo, hi) -> tuple[float, float, bool]:
+    """(x, y) moved so the footprint stays on the face [lo, hi] (FACE_TOL slack). An object larger
+    than the face in one direction is centred in it. The flag says whether anything moved."""
+    ex, ey = footprint_extents(dims, yaw_deg)
+    out = []
+    for v, half, l, hgh in ((x, ex / 2, lo[0], hi[0]), (y, ey / 2, lo[1], hi[1])):
+        if 2 * half > (hgh - l) + 2 * FACE_TOL:
+            out.append((l + hgh) / 2)
+        else:
+            out.append(min(max(v, l + half - FACE_TOL), hgh - half + FACE_TOL))
+    moved = abs(out[0] - x) > 1e-6 or abs(out[1] - y) > 1e-6
+    return float(out[0]), float(out[1]), moved
+
+
+def rect_of(x: float, y: float, dims: list[float], yaw_deg: float) -> tuple[float, float, float, float]:
+    ex, ey = footprint_extents(dims, yaw_deg)
+    return (x - ex / 2, y - ey / 2, x + ex / 2, y + ey / 2)
+
+
+def layout_items(layout: dict | None, record: dict) -> list[dict]:
+    """What the builder places, from a layout answer: one item per non-structural task object (from
+    its layout entry, or a placeholder with note missing_in_layout when the model omitted it) and one
+    per extra that the layout stage resolved to an asset (uid set). Items carry the layout's support
+    name as given, the requested metre position, yaw, stack order and visibility. The builder resolves
+    supports and clamps positions. Order: task objects in manifest order, then extras."""
+    layout = layout or {}
+    entries = {norm_key(e.get("name", "")): e for e in layout.get("objects", [])}
+    items: list[dict] = []
+    for o in task_objects(record):
+        e = entries.get(norm_key(o["raw_name"]))
+        item = {"name": o["name"], "raw_name": o["raw_name"], "key": norm_key(o["raw_name"]), "kind": o["kind"],
+                "uid": o.get("uid"), "dims": object_dims(o), "support": None, "x": None, "y": None, "yaw": 0.0,
+                "stack_order": 0, "visible": None, "notes": []}
+        if e is None:
+            item["notes"].append("missing_in_layout")
+        else:
+            item.update(support=str(e.get("support", "")), x=e.get("x"), y=e.get("y"), yaw=float(e.get("yaw_deg") or 0.0),
+                        stack_order=int(e.get("stack_order") or 0), visible=e.get("visible"))
+        items.append(item)
+    for i, e in enumerate(layout.get("extras", [])):
+        if not e.get("uid"):
+            continue
+        b = e.get("bbox") or {}
+        dims = [float(b.get("x", 0.2)), float(b.get("y", 0.2)), float(b.get("z", 0.2))] if b else [float(v) for v in e["size_m"]]
+        items.append({"name": str(e.get("label", f"extra {i}")), "raw_name": f"extra_{i}", "key": f"extra {i}",
+                      "kind": "extra", "uid": e["uid"], "dims": dims, "support": str(e.get("support", "")),
+                      "x": e.get("x"), "y": e.get("y"), "yaw": float(e.get("yaw_deg") or 0.0),
+                      "stack_order": int(e.get("stack_order") or 0), "visible": True, "notes": []})
+    return items
+
+
+def placement_order(items: list[dict], room_supports: set[str]) -> list[dict]:
+    """Items ordered so every support is placed before what rests on it. A support that is neither a
+    room support (surface, floor, an existing object) nor another item, or that closes a cycle, is
+    replaced by "surface" with note support_fallback. Items with no position (missing_in_layout) also
+    go to the surface. Ties keep the input order."""
+    by_key = {it["key"]: it for it in items}
+    for it in items:
+        sup = norm_key(it["support"] or "")
+        if it["x"] is None or it["y"] is None:
+            it["support"] = "surface"
+            if "missing_in_layout" not in it["notes"]:
+                it["notes"].append("missing_in_layout")
+        elif sup in ("surface", "floor") or sup in room_supports:
+            it["support"] = sup
+        elif sup in by_key and sup != it["key"]:
+            it["support"] = sup
+        else:
+            it["support"] = "surface"
+            it["notes"].append("support_fallback")
+    ordered: list[dict] = []
+    state: dict[str, int] = {}
+
+    def visit(it: dict) -> None:
+        k = it["key"]
+        if state.get(k) == 2:
+            return
+        state[k] = 1
+        sup = it["support"]
+        if sup in by_key:
+            if state.get(sup) == 1:  # the support is still waiting for this item: a cycle
+                it["support"] = "surface"
+                it["notes"].append("support_fallback")
+            else:
+                visit(by_key[sup])
+        state[k] = 2
+        ordered.append(it)
+
+    for it in items:
+        visit(it)
+    return ordered
+
 # ---------------------------------------------------------------- interface
 
 
@@ -205,10 +445,17 @@ def point_in_polygon(x: float, y: float, poly: list[list[float]]) -> bool:
 class RoomRef:
     source: str                      # ithor | holodeck
     house: str                       # FloorPlan7 | train_70311
-    room_id: str | None = None       # Holodeck room id ("room0"); None for iTHOR
+    room_id: str | None = None       # Holodeck room id ("room0"), None for iTHOR
     room_type: str | None = None
     scene_xml: str | None = None     # installed house MJCF (real backend)
     existing_bodies: dict = field(default_factory=dict)  # task instance name (raw_name) -> house body name
+
+
+def room_from_layout(layout_rec: dict) -> RoomRef:
+    """The room the layout stage measured, restored from layout.json. scene_xml is re-derived by the
+    backend, since installed paths differ between machines."""
+    r = layout_rec["room"]
+    return RoomRef(r["source"], r["house"], r.get("room_id"), r.get("room_type"), None, dict(r.get("existing_bodies") or {}))
 
 
 class BuiltScene(ABC):
@@ -230,13 +477,24 @@ class BuiltScene(ABC):
 
 
 class Backend(ABC):
+    """prepare_room (layout stage) returns None when no candidate room provides every existing task
+    object (record["_missing_existing"] says which), else a dict:
+      room            asdict(RoomRef)
+      bbox            [x0, y0, x1, y1] room extent (m)      polygon   floor polygon or None
+      center, diagonal, floor_z
+      surface         main work surface face {lo, hi, z, center, area, body} or None
+      existing_faces  raw_name -> {lo, hi, z, body} (top face, else the body's box top) or None
+      camera_hint     {pos, look}                             topdown   {cam (glcam_dict), width, height}
+      image           the top-down render as an RGB uint8 array, before the map overlay
+    build (build stage) takes the manifest record and the layout.json dict and returns a BuiltScene."""
+
     name = "abstract"
 
     @abstractmethod
-    def pick_room(self, record: dict) -> RoomRef | None: ...
+    def prepare_room(self, record: dict) -> dict | None: ...
 
     @abstractmethod
-    def build(self, record: dict, room: RoomRef) -> BuiltScene: ...
+    def build(self, record: dict, layout_rec: dict) -> BuiltScene: ...
 
     @abstractmethod
     def load(self, task_dir: Path) -> BuiltScene: ...
@@ -246,244 +504,56 @@ def scene_stem(room: RoomRef) -> str:
     return f"{room.source}_{room.house}_scene"
 
 
-def placement_plan(record: dict) -> tuple[list[dict], dict[str, dict], str | None, set[str]]:
-    """Shared by both backends: (ordered objects, relation by instance name, focus instance name,
-    structural instance names). Supports are placed before the objects that sit on or beside them."""
-    raws = [o["raw_name"] for o in record["objects"]]
-    by_raw = {o["raw_name"]: o for o in record["objects"]}
-    rels = {r["object"]: r for r in parse_relations(record.get("positions", []), raws) if r["object"] and r["relation"]}
-    structural = {raw for raw, o in by_raw.items()
-                  if o["kind"] == "existing" and o.get("existing_body_hint") == "structural"}
-    ordered: list[dict] = []
-    seen: set[str] = set()
-
-    def visit(raw: str, depth: int = 0) -> None:
-        if raw in seen or depth > 10:
-            return
-        r = rels.get(raw)
-        if r and r["support"] in by_raw:
-            visit(r["support"], depth + 1)
-        seen.add(raw)
-        ordered.append(by_raw[raw])
-
-    for raw in raws:
-        visit(raw)
-    focus = focus_object(record.get("text_observation", ""), raws)
-    if focus is None:
-        first = next((r for r in rels.values() if r["support"] not in structural), None)
-        focus = first["support"] if first else None
-    return ordered, rels, focus, structural
-
-
-class SlotAllocator:
-    """Non-overlapping slots along one axis: the first at 0, the rest alternately to either side,
-    each leaving FLOOR_GAP to its neighbour. `width` is the object's extent along the axis."""
-
-    def __init__(self) -> None:
-        self.n, self.pos, self.neg = 0, 0.0, 0.0
-
-    def take(self, width: float) -> float:
-        if self.n == 0:
-            off, self.pos, self.neg = 0.0, width / 2, -width / 2
-        elif self.n % 2:
-            off = self.pos + FLOOR_GAP + width / 2
-            self.pos = off + width / 2
-        else:
-            off = self.neg - FLOOR_GAP - width / 2
-            self.neg = off - width / 2
-        self.n += 1
-        return off
-
-    def copy(self) -> "SlotAllocator":
-        c = SlotAllocator()
-        c.n, c.pos, c.neg = self.n, self.pos, self.neg
-        return c
-
-
-SURFACE_MARGIN = 0.02        # inset from a surface's edge that no object may cross
-
-
-class SurfacePacker:
-    """Positions on one horizontal top face (an axis-aligned rectangle lo..hi) so that every object's
-    footprint lies inside the face and no two overlap. Objects fill rows along the face's long axis
-    (first at the centre, the rest alternately to either side, FLOOR_GAP apart); rows are stacked
-    along the short axis. plan() lays out a known group of objects at once and centres the block of
-    rows on the face; take() adds one more object afterwards, in an existing row or a new row on the
-    side with more room. Both return the (x, y) centre, or None when the object does not fit, so
-    the caller can fall back."""
-
-    def __init__(self, lo, hi):
-        self.lo, self.hi = [float(v) for v in lo[:2]], [float(v) for v in hi[:2]]
-        ext = [self.hi[i] - self.lo[i] for i in range(2)]
-        self.long = 0 if ext[0] >= ext[1] else 1
-        self.short = 1 - self.long
-        self.half = [max(ext[i] / 2 - SURFACE_MARGIN, 0.0) for i in range(2)]
-        self.center = [(self.lo[i] + self.hi[i]) / 2 for i in range(2)]
-        self.rows: list[dict] = []   # {"offset": short-axis offset, "depth": row depth, "slots": SlotAllocator}
-
-    def _wd(self, dims) -> tuple[float, float]:
-        return float(dims[self.long]), float(dims[self.short])
-
-    def _fits_along(self, width: float, along: float) -> bool:
-        return abs(along) + width / 2 <= self.half[self.long] + 1e-9
-
-    def _fits_across(self, depth: float, across: float) -> bool:
-        return abs(across) + depth / 2 <= self.half[self.short] + 1e-9
-
-    def _in_row(self, row: dict, width: float, depth: float) -> float | None:
-        if depth > row["depth"] + 1e-9:
-            return None
-        trial = row["slots"].copy()
-        along = trial.take(width)
-        if not self._fits_along(width, along):
-            return None
-        row["slots"] = trial
-        return along
-
-    def plan(self, items: list[tuple[str, list[float]]]) -> dict[str, list[float] | None]:
-        """Lay out (name, dims) items together: rows are filled in order, then the block of rows is
-        centred on the short axis (first row in the middle). Items that do not fit map to None."""
-        rows: list[dict] = []
-        where: dict[str, tuple[int, float]] = {}
-        out: dict[str, list[float] | None] = {}
-        for name, dims in items:
-            width, depth = self._wd(dims)
-            hit = None
-            for ri, row in enumerate(rows):
-                along = self._in_row(row, width, depth)
-                if along is not None:
-                    hit = (ri, along)
-                    break
-            if hit is None:
-                used = sum(r["depth"] for r in rows) + FLOOR_GAP * len(rows)
-                if width <= 2 * self.half[self.long] + 1e-9 and used + depth <= 2 * self.half[self.short] + 1e-9:
-                    row = {"offset": 0.0, "depth": depth, "slots": SlotAllocator()}
-                    rows.append(row)
-                    hit = (len(rows) - 1, row["slots"].take(width))
-            if hit is None:
-                out[name] = None
-            else:
-                where[name] = hit
-        order: list[int] = []   # first row in the middle, later rows alternately behind and in front
-        for ri in range(len(rows)):
-            if ri % 2:
-                order.append(ri)
-            else:
-                order.insert(0, ri)
-        total = sum(r["depth"] for r in rows) + FLOOR_GAP * max(len(rows) - 1, 0)
-        cursor = -total / 2
-        for ri in order:
-            rows[ri]["offset"] = cursor + rows[ri]["depth"] / 2
-            cursor += rows[ri]["depth"] + FLOOR_GAP
-        for name, (ri, along) in where.items():
-            out[name] = self._point(along, rows[ri]["offset"])
-        self.rows = rows
-        return out
-
-    def take(self, dims: list[float]) -> list[float] | None:
-        width, depth = self._wd(dims)
-        if width > 2 * self.half[self.long] + 1e-9 or depth > 2 * self.half[self.short] + 1e-9:
-            return None
-        for row in self.rows:
-            along = self._in_row(row, width, depth)
-            if along is not None:
-                return self._point(along, row["offset"])
-        if self.rows:
-            block_lo = min(r["offset"] - r["depth"] / 2 for r in self.rows)
-            block_hi = max(r["offset"] + r["depth"] / 2 for r in self.rows)
-            options = sorted([block_hi + FLOOR_GAP + depth / 2, block_lo - FLOOR_GAP - depth / 2], key=abs)
-        else:
-            options = [0.0]
-        for across in options:
-            if self._fits_across(depth, across):
-                row = {"offset": across, "depth": depth, "slots": SlotAllocator()}
-                self.rows.append(row)
-                return self._point(row["slots"].take(width), across)
-        return None
-
-    def _point(self, along: float, across: float) -> list[float]:
-        p = list(self.center)
-        p[self.long] += along
-        p[self.short] += across
-        return p
-
-
-def surface_groups(ordered: list[dict], rels: dict, structural: set) -> dict:
-    """Inserted objects that will share a top face, keyed ("surface",) for the main surface or
-    ("on", support instance), as (instance, dims) lists in placement order, so the face can be laid
-    out as a whole (SurfacePacker.plan). Mirrors the rule choice in the builders; an object whose
-    rule turns out differently at build time is placed with SurfacePacker.take instead."""
-    groups: dict = collections.defaultdict(list)
-    for o in ordered:
-        raw = o["raw_name"]
-        if raw in structural or o["kind"] == "existing":
-            continue
-        bbox = o.get("bbox") or {}
-        dims = [float(bbox.get(a, 0.2)) for a in "xyz"]
-        r = rels.get(raw)
-        if r and r["support"] in structural:
-            continue
-        if r and r["relation"] == "on":
-            groups[("on", r["support"])].append((raw, dims))
-        elif r and r["relation"] in ("under", "beside"):
-            continue
-        elif max(dims) <= FLOOR_OBJECT_DIM:
-            groups[("surface",)].append((raw, dims))
-    return groups
-
-
-def face_key(face: dict) -> tuple:
-    """Identity of a measured top face: its centre and height, rounded to the millimetre."""
-    return (round(face["center"][0], 3), round(face["center"][1], 3), round(face["z"], 3))
-
-
-def merge_face_groups(groups: dict, ordered: list[dict], surface: dict | None, existing_faces: dict) -> dict:
-    """Re-key surface_groups by physical face, so objects "on the counter" and objects that default
-    to the main surface share one layout when the counter *is* the main surface. Groups on an
-    inserted support keep their ("on", support) key, since that face exists only after insertion.
-    Items keep placement order."""
-    order = {o["raw_name"]: i for i, o in enumerate(ordered)}
-    out: dict = collections.defaultdict(list)
-    for key, items in groups.items():
-        if key == ("surface",):
-            fk = face_key(surface) if surface else None
-        elif existing_faces.get(key[1]):
-            fk = face_key(existing_faces[key[1]])
-        else:
-            fk = key
-        if fk is not None:
-            out[fk].extend(items)
-    for fk in out:
-        out[fk].sort(key=lambda it: order[it[0]])
-    return out
-
-
-def floor_point(sup_lo, sup_hi, room_center, dims: list[float], slot: float) -> list[float]:
-    """Floor position just outside a support's footprint on the side facing the room centre: the
-    ray from the footprint centre towards the room centre leaves the box, then the object's half
-    extent and FLOOR_GAP are added; `slot` shifts the point along the footprint edge."""
-    lo, hi = np.asarray(sup_lo, dtype=float)[:2], np.asarray(sup_hi, dtype=float)[:2]
-    c, h = (lo + hi) / 2, np.maximum((hi - lo) / 2, 1e-3)
-    d = np.asarray(room_center[:2], dtype=float) - c
-    n = float(np.linalg.norm(d))
-    d = d / n if n > 1e-6 else np.array([1.0, 0.0])
-    t_exit = min(h[i] / abs(d[i]) for i in range(2) if abs(d[i]) > 1e-6)
-    tangent = np.array([-d[1], d[0]])
-    p = c + d * (t_exit + max(dims[:2]) / 2 + FLOOR_GAP) + tangent * slot
-    return [float(p[0]), float(p[1]), dims[2] / 2 + DROP_GAP]
-
-
-def base_record(record: dict, room: RoomRef, backend: str) -> dict:
+def base_record(record: dict, room: RoomRef, backend: str, layout_rec: dict | None = None) -> dict:
     out = dict(record)
+    out.pop("_missing_existing", None)
+    lay = layout_rec or {}
     out.update({
         "backend": backend, "house": room.house, "room_id": room.room_id, "room_type": room.room_type,
         "scene_xml": None, "status": "building", "error": None, "cameras": {}, "focus_object": None,
         "placements": [], "built_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "layout_status": lay.get("status"), "layout_issues": list(lay.get("issues") or []),
+        "layout_model": lay.get("model"), "room_bbox": lay.get("room_bbox"), "floor_z": lay.get("floor_z", FLOOR_Z),
+        "supports": lay.get("supports"),
     })
     return out
 
 
+def room_supports(layout_rec: dict) -> set[str]:
+    """Normalised names of the supports the room itself provides: existing task objects."""
+    return {norm_key(k) for k, v in (layout_rec.get("supports") or {}).items() if v.get("kind") == "existing"}
+
+
+def support_face(sup: str, layout_rec: dict, surface: dict | None, existing_faces: dict, placed: dict,
+                 bbox, floor_z: float) -> tuple[dict | None, str]:
+    """The face an item rests on: (face {lo, hi, z} or None, resolved support name). surface -> the
+    measured main surface (floor when there is none), floor -> the room extent at floor_z, an existing
+    object -> its measured face, a placed item -> its measured top face after insertion."""
+    if sup == "floor" or (sup == "surface" and surface is None):
+        return {"lo": [bbox[0], bbox[1]], "hi": [bbox[2], bbox[3]], "z": floor_z}, "floor"
+    if sup == "surface":
+        return {"lo": surface["lo"], "hi": surface["hi"], "z": surface["z"]}, "surface"
+    if sup in placed:
+        f = placed[sup].get("top")
+        return (f, sup) if f else ({"lo": placed[sup]["rect"][:2], "hi": placed[sup]["rect"][2:], "z": placed[sup]["top_z"]}, sup)
+    for raw, face in existing_faces.items():
+        if norm_key(raw) == sup:
+            return (face, sup) if face else (None, sup)
+    return None, sup
+
+
+def shared_build_plan(record: dict, layout_rec: dict) -> list[dict]:
+    """Items in placement order for both backends."""
+    items = layout_items(layout_rec.get("layout"), record)
+    return placement_order(items, room_supports(layout_rec))
+
+
 # ================================================================ fake backend
+
+
+FAKE_BBOX = [-2.0, -2.0, 2.0, 2.0]
+FAKE_SURFACE = {"lo": [-0.8, 1.1], "hi": [0.8, 1.9], "z": 0.9, "center": [0.0, 1.5], "area": 1.28, "body": "surface"}
+FAKE_EXISTING_DIMS = [0.6, 0.6, 0.9]
 
 
 class FakeBuiltScene(BuiltScene):
@@ -505,37 +575,43 @@ class FakeBuiltScene(BuiltScene):
         img = Image.new("RGB", (width, height), (235, 235, 230))
         d = ImageDraw.Draw(img)
         view = next((k for k, v in self.record["cameras"].items() if v is camera or v == camera), "custom")
-        lines = [f"FAKE RENDER [{view}]", f"task {self.record['task_id']}", f"{self.record['scene']} / {self.record['source']} {self.record['house']} {self.record.get('room_id') or ''}",
+        lines = [f"FAKE RENDER [{view}]", f"task {self.record['task_id']}",
+                 f"{self.record['scene']} / {self.record['source']} {self.record['house']} {self.record.get('room_id') or ''}",
                  f"camera az {camera['azimuth']:.0f} el {camera['elevation']:.0f} d {camera['distance']:.2f}", ""]
         for p in self.record["placements"]:
             at = ['%.2f' % v for v in p['pose'][:3]] if p['pose'] else 'room'
-            lines.append(f"{p['kind']:8s} {p['name']} [{p['rule']}] at {at}")
+            lines.append(f"{p['kind']:8s} {p['name']} on {p.get('support')} at {at} {' '.join(p.get('notes') or [])}")
         y = 20
         for ln in lines:
             d.text((20, y), ln, fill=(20, 20, 20))
             y += 22
-        # a plan-view sketch: surface box and object dots
-        cx, cy, s = width * 0.65, height * 0.6, 120
-        d.rectangle([cx - s, cy - s * 0.6, cx + s, cy + s * 0.6], outline=(90, 90, 90), width=3)
+        # a plan-view sketch: room, surface and object dots
+        cx, cy, s = width * 0.65, height * 0.6, 90
+        x0, y0, x1, y1 = FAKE_BBOX
+        d.rectangle([cx + x0 * s, cy - y1 * s, cx + x1 * s, cy - y0 * s], outline=(150, 150, 150), width=2)
+        sf = FAKE_SURFACE
+        d.rectangle([cx + sf["lo"][0] * s, cy - sf["hi"][1] * s, cx + sf["hi"][0] * s, cy - sf["lo"][1] * s], outline=(90, 90, 90), width=3)
         for p in self.record["placements"]:
             if not p["pose"]:
                 continue
             x, yy = cx + p["pose"][0] * s, cy - p["pose"][1] * s
-            col = (200, 60, 60) if p["kind"] == "insert" else (60, 90, 200)
+            col = (200, 60, 60) if p["kind"] == "insert" else (120, 120, 120) if p["kind"] == "extra" else (60, 90, 200)
             d.ellipse([x - 8, yy - 8, x + 8, yy + 8], fill=col)
             d.text((x + 10, yy - 6), p["name"], fill=col)
         return np.asarray(img)
 
 
 class FakeBackend(Backend):
-    """Box-world stand-in: a 1.6 m x 0.8 m surface at 0.9 m in a 4 m x 4 m room, every existing object
-    present, inserted objects placed by the shared relation rules."""
+    """Box-world stand-in: a 4 m x 4 m room, a 1.6 m x 0.8 m surface at 0.9 m along the far (+y) side,
+    every existing task object as a 0.6 m box along the near (-y) wall, inserted objects as boxes at
+    the layout's positions. No physics: stacks sit at their support's top."""
 
     name = "fake"
 
     def pick_room(self, record: dict) -> RoomRef | None:
         cands = record["room_candidates"]
         if not cands:
+            record["_missing_existing"] = []
             return None
         bodies = {o["raw_name"]: f"{(o['thor_type'] if record['source'] == 'ithor' else (o.get('existing_body_hint') or o['name']).split('|')[0])}_fake_{i}"
                   for i, o in enumerate(record["objects"])
@@ -545,70 +621,87 @@ class FakeBackend(Backend):
         c = cands[0]
         return RoomRef("holodeck", f"train_{c['house']}", c["room_id"], c["room_type"], None, bodies)
 
-    def build(self, record: dict, room: RoomRef) -> BuiltScene:
-        rec = base_record(record, room, self.name)
+    @staticmethod
+    def _existing_faces(room: RoomRef) -> dict:
+        faces = {}
+        for i, (raw, body) in enumerate(room.existing_bodies.items()):
+            cx, cy = -1.7 + 0.8 * i, -1.6
+            faces[raw] = {"lo": [cx - 0.3, cy - 0.3], "hi": [cx + 0.3, cy + 0.3], "z": FAKE_EXISTING_DIMS[2], "body": body}
+        return faces
+
+    def prepare_room(self, record: dict) -> dict | None:
+        from PIL import Image, ImageDraw
+
+        room = self.pick_room(record)
+        if room is None:
+            return None
+        bbox = list(FAKE_BBOX)
+        center = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]
+        diag = float(math.hypot(bbox[2] - bbox[0], bbox[3] - bbox[1]))
+        faces = self._existing_faces(room)
+        cam = affine_topdown_cam(bbox)
+        img = Image.new("RGB", (cam["width"], cam["height"]), (60, 60, 60))
+        d = ImageDraw.Draw(img)
+        d.polygon([project_point(cam, p) for p in face_corners(bbox[:2], bbox[2:], FLOOR_Z)], fill=(190, 180, 160))
+        d.polygon([project_point(cam, p) for p in face_corners(FAKE_SURFACE["lo"], FAKE_SURFACE["hi"], FAKE_SURFACE["z"])], fill=(140, 95, 60))
+        for f in faces.values():
+            d.polygon([project_point(cam, p) for p in face_corners(f["lo"], f["hi"], f["z"])], fill=(80, 110, 170))
+        return {"room": asdict(room), "bbox": bbox, "polygon": None, "center": center, "diagonal": diag, "floor_z": FLOOR_Z,
+                "surface": dict(FAKE_SURFACE), "existing_faces": faces,
+                "camera_hint": camera_hint_for(FAKE_SURFACE, bbox, center),
+                "topdown": {"cam": cam, "width": cam["width"], "height": cam["height"]}, "image": np.asarray(img)}
+
+    def build(self, record: dict, layout_rec: dict) -> BuiltScene:
+        room = room_from_layout(layout_rec)
+        rec = base_record(record, room, self.name, layout_rec)
         rec["scene_stem"] = scene_stem(room)
-        ordered, rels, focus, structural = placement_plan(record)
-        room_center, room_diag = [0.0, 0.0], 5.66
-        surface = {"center": [0.0, 0.0], "z": 0.9, "half": [0.8, 0.4], "lo": [-0.8, -0.4], "hi": [0.8, 0.4]}
-        poses: dict[str, dict] = {}          # instance -> {"pose", "dims", "kind"}
-        surf_pack, floor_slots = SurfacePacker(surface["lo"], surface["hi"]), {}
-        surf_plan = surf_pack.plan(surface_groups(ordered, rels, structural).get(("surface",), []))
-        n_existing = 0
-        for k, o in enumerate(ordered):
-            raw, r = o["raw_name"], rels.get(o["raw_name"])
-            bbox = o.get("bbox") or {}
-            dims = [float(bbox.get(a, 0.2)) for a in "xyz"]
-            place = {"name": o["name"], "raw_name": raw, "kind": o["kind"], "uid": o.get("uid"), "body": None,
-                     "rule": None, "relation": r["raw"] if r else None, "pose": None, "dims": None}
-            if raw in structural:
-                place["rule"] = "structural"
-                rec["placements"].append(place)
-                continue
+        bbox = list(layout_rec.get("room_bbox") or FAKE_BBOX)
+        center = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2]
+        surface, faces = dict(FAKE_SURFACE), self._existing_faces(room)
+        floor_z = float(layout_rec.get("floor_z", FLOOR_Z))
+        rec.update(room_center=center, room_diagonal=float(math.hypot(bbox[2] - bbox[0], bbox[3] - bbox[1])), main_surface=surface)
+        placed: dict[str, dict] = {}
+        existing_pose: dict[str, list] = {}
+        for raw, f in faces.items():
+            cx, cy = (f["lo"][0] + f["hi"][0]) / 2, (f["lo"][1] + f["hi"][1]) / 2
+            existing_pose[raw] = [cx, cy, f["z"] / 2, 1, 0, 0, 0]
+        for o in task_objects(record):
             if o["kind"] == "existing":
-                dims = [0.4, 0.4, 0.9]
-                pose = [-0.6 + 0.4 * n_existing, 0.0, surface["z"] - 0.45, 1, 0, 0, 0]
-                n_existing += 1
-                place.update(rule="existing", body=room.existing_bodies.get(raw, raw))
+                rec["placements"].append({"name": o["name"], "raw_name": o["raw_name"], "kind": "existing", "uid": None,
+                                          "body": room.existing_bodies.get(o["raw_name"], o["raw_name"]), "support": "room",
+                                          "requested": None, "pose": existing_pose[o["raw_name"]], "dims": list(FAKE_EXISTING_DIMS),
+                                          "yaw": 0.0, "notes": []})
+        for k, it in enumerate(shared_build_plan(record, layout_rec)):
+            if it["kind"] == "existing":
+                continue
+            dims = it["dims"] or [0.2, 0.2, 0.2]
+            face, sup = support_face(it["support"], layout_rec, surface, faces, placed, bbox, floor_z)
+            if face is None:
+                face, sup = {"lo": surface["lo"], "hi": surface["hi"], "z": surface["z"]}, "surface"
+                it["notes"].append("support_fallback")
+            if it["x"] is None or it["y"] is None:
+                x, y = (face["lo"][0] + face["hi"][0]) / 2, (face["lo"][1] + face["hi"][1]) / 2
             else:
-                rule = "surface"
-                if r and r["support"] in structural:
-                    rule = "floor"
-                elif r and r["support"] in poses and r["relation"] == "on":
-                    rule = "on"
-                elif r and r["support"] in poses and r["relation"] in ("under", "beside"):
-                    rule = r["relation"]
-                if rule == "surface" and max(dims) > FLOOR_OBJECT_DIM:
-                    rule = "floor"
-                if rule == "on":
-                    sp = poses[r["support"]]
-                    top = surface["z"] if sp["kind"] == "existing" else sp["pose"][2] + sp["dims"][2] / 2
-                    pose = [sp["pose"][0], sp["pose"][1], top + DROP_GAP + dims[2] / 2, 1, 0, 0, 0]
-                elif rule == "surface" and (xy := surf_plan[raw] if raw in surf_plan else surf_pack.take(dims)) is not None:
-                    pose = xy + [surface["z"] + DROP_GAP + dims[2] / 2, 1, 0, 0, 0]
-                else:
-                    if rule == "surface":
-                        place["note"], rule = "surface_full", "floor"
-                    if rule in ("under", "beside"):
-                        sp, key = poses[r["support"]], r["support"]
-                        lo = [sp["pose"][i] - sp["dims"][i] / 2 for i in range(2)]
-                        hi = [sp["pose"][i] + sp["dims"][i] / 2 for i in range(2)]
-                    else:
-                        key, lo, hi = "main_surface", surface["lo"], surface["hi"]
-                    slot = floor_slots.setdefault(key, SlotAllocator()).take(max(dims[:2]))
-                    pose = floor_point(lo, hi, room_center, dims, slot) + [1, 0, 0, 0]
-                place.update(rule=rule, body=INSERT_PREFIX.format(i=k) + "root")
-            poses[raw] = {"pose": pose, "dims": dims, "kind": o["kind"]}
-            place.update(pose=pose, dims=dims)
-            rec["placements"].append(place)
+                x, y = float(it["x"]), float(it["y"])
+            x, y, moved = clamp_xy(x, y, dims, it["yaw"], face["lo"], face["hi"])
+            if moved:
+                it["notes"].append("clamped")
+            z = face["z"] + DROP_GAP + dims[2] / 2
+            prefix = (EXTRA_PREFIX if it["kind"] == "extra" else INSERT_PREFIX).format(i=k)
+            body = prefix + "root"
+            pose = [x, y, z] + yaw_quat(dims, it["yaw"])
+            rect = rect_of(x, y, dims, it["yaw"])
+            placed[it["key"]] = {"body": body, "rect": rect, "top_z": z + dims[2] / 2, "top": None}
+            rec["placements"].append({"name": it["name"], "raw_name": it["raw_name"], "kind": it["kind"], "uid": it["uid"],
+                                      "body": body, "support": sup, "requested": [it["x"], it["y"]], "pose": pose, "dims": dims,
+                                      "yaw": it["yaw"], "visible": it["visible"], "stack_order": it["stack_order"], "notes": it["notes"]})
         pts = [p["pose"][:3] for p in rec["placements"] if p["pose"]] or [[0.0, 0.0, surface["z"]]]
-        focus_pt = poses[focus]["pose"][:3] if focus in poses else [0.0, 0.0, surface["z"]]
-        planner = camera_from_points(pts, focus_pt, room_center)
-        rec["focus_object"] = focus
+        focus = focus_object(record.get("text_observation", ""), [o["raw_name"] for o in record["objects"]])
+        focus_pt = next((p["pose"][:3] for p in rec["placements"] if p["raw_name"] == focus), None) or (surface["center"] + [surface["z"]])
+        planner = camera_from_points(pts, focus_pt, center)
+        rec["focus_object"] = focus or "main_surface"
         rec["cameras"] = {"planner": planner, "overview": overview_camera(planner),
-                          "topdown": topdown_camera(room_center, room_diag)}
-        rec["room_center"], rec["room_diagonal"] = room_center, room_diag
-        rec["main_surface"] = surface
+                          "topdown": topdown_camera(center, rec["room_diagonal"])}
         xml = self._xml(rec, surface)
         metadata = {"objects": {p["body"]: {"asset_id": p["uid"] or p["body"], "object_id": p["raw_name"],
                                             "category": p["name"], "is_static": p["kind"] == "existing", "room_id": 0}
@@ -621,13 +714,17 @@ class FakeBackend(Backend):
         parts = ['<mujoco model="fake_%s">' % rec["task_id"], '  <worldbody>',
                  '    <geom name="floor" type="plane" size="4 4 0.1" rgba="0.8 0.8 0.8 1"/>',
                  '    <body name="surface" pos="%g %g %g"><geom type="box" size="%g %g 0.02" rgba="0.6 0.4 0.2 1"/></body>'
-                 % (surface["center"][0], surface["center"][1], surface["z"] - 0.02, surface["half"][0], surface["half"][1])]
+                 % (surface["center"][0], surface["center"][1], surface["z"] - 0.02,
+                    (surface["hi"][0] - surface["lo"][0]) / 2, (surface["hi"][1] - surface["lo"][1]) / 2)]
         for p in rec["placements"]:
-            if p["kind"] == "existing":
-                continue
             hx, hy, hz = [max(d / 2, 0.01) for d in p["dims"]]
-            parts.append('    <body name="%s" pos="%g %g %g"><freejoint/><geom type="box" size="%g %g %g" rgba="0.8 0.2 0.2 1"/></body>'
-                         % (p["body"], p["pose"][0], p["pose"][1], p["pose"][2], hx, hy, hz))
+            q = " ".join("%g" % v for v in p["pose"][3:7])
+            if p["kind"] == "existing":
+                parts.append('    <body name="%s" pos="%g %g %g"><geom type="box" size="%g %g %g" rgba="0.3 0.4 0.7 1"/></body>'
+                             % (p["body"], p["pose"][0], p["pose"][1], p["pose"][2], hx, hy, hz))
+            else:
+                parts.append('    <body name="%s" pos="%g %g %g" quat="%s"><freejoint/><geom type="box" size="%g %g %g" rgba="0.8 0.2 0.2 1"/></body>'
+                             % (p["body"], p["pose"][0], p["pose"][1], p["pose"][2], q, hx, hy, hz))
         parts += ['  </worldbody>', '</mujoco>', '']
         return "\n".join(parts)
 
@@ -656,6 +753,34 @@ def _absolutize_assets(spec, base_dir: Path) -> None:
 
 def _quat_wxyz(q) -> list[float]:
     return [float(x) for x in q]
+
+
+def frame_local_pose(mj, frame_pos, frame_quat, world_pos, world_quat) -> tuple[list[float], list[float]]:
+    """Express a world pose in the coordinates of a frame at frame_pos with orientation frame_quat
+    (w, x, y, z). The body attached under the frame keeps that world pose when the spec is
+    recompiled with these values as its pos and quat."""
+    inv = np.zeros(4)
+    mj.mju_negQuat(inv, np.asarray(frame_quat, dtype=float))
+    local_pos = np.zeros(3)
+    mj.mju_rotVecQuat(local_pos, np.asarray(world_pos, dtype=float) - np.asarray(frame_pos, dtype=float), inv)
+    local_quat = np.zeros(4)
+    mj.mju_mulQuat(local_quat, inv, np.asarray(world_quat, dtype=float))
+    return [float(v) for v in local_pos], [float(v) for v in local_quat]
+
+
+def render_mjcam(mj, model, data, cam, width: int, height: int) -> np.ndarray:
+    """Offscreen render with MolmoSpaces' OpenGL renderer when installed, else MuJoCo's."""
+    mj.mj_forward(model, data)
+    try:
+        from molmo_spaces.renderer.opengl_rendering import MjOpenGLRenderer
+
+        with MjOpenGLRenderer(model, height=height, width=width) as r:
+            r.update(data=data, camera=cam)
+            return np.array(r.render())
+    except ImportError:
+        with mj.Renderer(model, height=height, width=width) as r:
+            r.update_scene(data, camera=cam)
+            return np.array(r.render())
 
 
 class MjGeometry:
@@ -745,17 +870,7 @@ class MolmoBuiltScene(BuiltScene):
         cam.lookat[:] = camera["lookat"]
         cam.distance, cam.azimuth, cam.elevation = camera["distance"], camera["azimuth"], camera["elevation"]
         self.model.vis.global_.fovy = camera.get("fovy", FOVY)
-        mj.mj_forward(self.model, self.data)
-        try:
-            from molmo_spaces.renderer.opengl_rendering import MjOpenGLRenderer
-
-            with MjOpenGLRenderer(self.model, height=height, width=width) as r:
-                r.update(data=self.data, camera=cam)
-                return np.array(r.render())
-        except ImportError:
-            with mj.Renderer(self.model, height=height, width=width) as r:
-                r.update_scene(self.data, camera=cam)
-                return np.array(r.render())
+        return render_mjcam(mj, self.model, self.data, cam, width, height)
 
 
 class MolmoSpacesBackend(Backend):
@@ -881,28 +996,31 @@ class MolmoSpacesBackend(Backend):
 
     # ------------------------------------------------ build
 
-    def build(self, record: dict, room: RoomRef) -> BuiltScene:
+    # ------------------------------------------------ room measurement, map, build
+
+    def _load_room(self, room: RoomRef):
+        """(spec, model, data, geo, house_meta, house_json, polygon, room_bodies) for a room."""
         mj = self.mj
-        rec = base_record(record, room, self.name)
-        rec["scene_stem"] = scene_stem(room)
         xml = Path(room.scene_xml)
         house_meta = self._metadata(xml)
         house_json = self._house_json(xml)
         spec = mj.MjSpec.from_file(str(xml))
         _absolutize_assets(spec, xml.parent)
         spec.visual.global_.fovy = FOVY
-
         model = spec.compile()
         data = mj.MjData(model)
         geo = MjGeometry(mj, model, data)
-
-        # room extent: Holodeck -> the room's floor polygon; iTHOR -> everything in the model
         polygon = None
         if house_json and room.room_id:
             for r in house_json.get("rooms", []):
                 if str(r.get("id")) == room.room_id:
                     polygon = [[p["x"], p["z"]] for p in r.get("floorPolygon", [])]
         room_bodies = self._room_body_ids(mj, model, data, house_meta, room, polygon)
+        return spec, model, data, geo, house_meta, house_json, polygon, room_bodies
+
+    def _measure(self, model, geo: MjGeometry, house_meta: dict, room: RoomRef, polygon, room_bodies) -> dict:
+        """Room extent, centre, diagonal, main surface and the existing task objects' faces."""
+        mj = self.mj
         if polygon and len(polygon) >= 3:
             poly = np.asarray(polygon, dtype=float)
             lo, hi = poly.min(axis=0), poly.max(axis=0)
@@ -910,109 +1028,115 @@ class MolmoSpacesBackend(Backend):
             lo_hi = [geo.aabb(b) for b in room_bodies]
             lo = np.min([x[0][:2] for x in lo_hi if x], axis=0)
             hi = np.max([x[1][:2] for x in lo_hi if x], axis=0)
-        room_center = [float(v) for v in (lo + hi) / 2]
-        room_diag = float(np.linalg.norm(hi - lo))
+        bbox = [float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])]
+        center = [float(v) for v in (lo + hi) / 2]
         surface = self._main_surface(geo, model, room_bodies, house_meta)
-        rec["room_center"], rec["room_diagonal"], rec["main_surface"] = room_center, room_diag, surface
+        faces = {}
+        for raw, body in room.existing_bodies.items():
+            bid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, body)
+            face = geo.top_face(bid) if bid >= 0 else None
+            if face is None and bid >= 0 and geo.aabb(bid) is not None:
+                a_lo, a_hi = geo.aabb(bid)
+                face = {"lo": [float(a_lo[0]), float(a_lo[1])], "hi": [float(a_hi[0]), float(a_hi[1])], "z": float(a_hi[2])}
+            faces[raw] = dict(face, body=body) if face else None
+        return {"bbox": bbox, "polygon": polygon, "center": center, "diagonal": float(np.linalg.norm(hi - lo)),
+                "floor_z": FLOOR_Z, "surface": surface, "existing_faces": faces}
 
-        ordered, rels, focus, structural = placement_plan(record)
-        poses: dict[str, dict] = {}                 # instance -> {"body": str, "aabb": (lo, hi), "top": face}
-        packers: dict = {}                          # face key -> SurfacePacker (one per physical top face)
-        planned: dict = {}                          # face key -> {instance: (x, y) | None} from SurfacePacker.plan
-        existing_faces = {}
-        for raw_e, body_e in room.existing_bodies.items():
-            bid_e = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, body_e)
-            existing_faces[raw_e] = geo.top_face(bid_e) if bid_e >= 0 else None
-        face_items = merge_face_groups(surface_groups(ordered, rels, structural), ordered, surface, existing_faces)
-        floor_slots: dict[str, SlotAllocator] = {}  # support body -> slots along its footprint edge
-        for k, o in enumerate(ordered):
-            raw, r = o["raw_name"], rels.get(o["raw_name"])
-            place = {"name": o["name"], "raw_name": raw, "kind": o["kind"], "uid": o.get("uid"), "body": None,
-                     "rule": None, "relation": r["raw"] if r else None, "pose": None, "dims": None}
-            if raw in structural:
-                place["rule"] = "structural"
-                rec["placements"].append(place)
+    def _topdown(self, model, data, bbox, center, width: int = TOPDOWN_W, height: int = TOPDOWN_H) -> tuple[dict, np.ndarray]:
+        """Orthographic straight-down render of the room extent plus MAP_MARGIN, x to the right and
+        y up, and the GL camera it was rendered with (glcam_dict) for project_point."""
+        mj = self.mj
+        cam = mj.MjvCamera()
+        cam.type = mj.mjtCamera.mjCAMERA_FREE
+        cam.orthographic = 1
+        cam.lookat[:] = [center[0], center[1], FLOOR_Z]
+        cam.azimuth, cam.elevation = 90.0, -90.0
+        # for an orthographic free camera the half-height of the view is distance * tan(fovy / 2)
+        cam.distance = map_half_height(bbox, width, height) / math.tan(math.radians(FOVY / 2))
+        scn = mj.MjvScene(model, maxgeom=1000)
+        mj.mjv_updateScene(model, data, mj.MjvOption(), mj.MjvPerturb(), cam, mj.mjtCatBit.mjCAT_ALL, scn)
+        gl = glcam_dict(mj.mjv_averageCamera(scn.camera[0], scn.camera[1]), width, height)
+        img = render_mjcam(mj, model, data, cam, width, height)
+        return gl, img
+
+    def prepare_room(self, record: dict) -> dict | None:
+        room = self.pick_room(record)
+        if room is None:
+            return None
+        spec, model, data, geo, house_meta, house_json, polygon, room_bodies = self._load_room(room)
+        m = self._measure(model, geo, house_meta, room, polygon, room_bodies)
+        gl, img = self._topdown(model, data, m["bbox"], m["center"])
+        return dict(m, room=asdict(room), camera_hint=camera_hint_for(m["surface"], m["bbox"], m["center"]),
+                    topdown={"cam": gl, "width": gl["width"], "height": gl["height"]}, image=img)
+
+    def build(self, record: dict, layout_rec: dict) -> BuiltScene:
+        mj = self.mj
+        room = room_from_layout(layout_rec)
+        room.scene_xml = str(self._house_xml(room.source, room.house))
+        rec = base_record(record, room, self.name, layout_rec)
+        rec["scene_stem"] = scene_stem(room)
+        spec, model, data, geo, house_meta, house_json, polygon, room_bodies = self._load_room(room)
+        m = self._measure(model, geo, house_meta, room, polygon, room_bodies)
+        bbox, center, surface, faces, floor_z = m["bbox"], m["center"], m["surface"], m["existing_faces"], m["floor_z"]
+        rec.update(room_center=center, room_diagonal=m["diagonal"], main_surface=surface, room_bbox=bbox, floor_z=floor_z)
+
+        for o in task_objects(record):
+            if o["kind"] != "existing":
                 continue
-            if o["kind"] == "existing":
-                body = room.existing_bodies[raw]
-                bid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, body)
-                aabb = geo.aabb(bid)
-                poses[raw] = {"body": body, "aabb": aabb, "top": geo.top_face(bid)}
-                center = [float(v) for v in (aabb[0] + aabb[1]) / 2] if aabb else [0, 0, 0]
-                place.update(rule="existing", body=body, pose=center + [1, 0, 0, 0])
-                rec["placements"].append(place)
+            body = room.existing_bodies.get(o["raw_name"])
+            bid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, body) if body else -1
+            aabb = geo.aabb(bid) if bid >= 0 else None
+            pose = ([float(v) for v in (aabb[0] + aabb[1]) / 2] if aabb else [0.0, 0.0, 0.0]) + [1, 0, 0, 0]
+            rec["placements"].append({"name": o["name"], "raw_name": o["raw_name"], "kind": "existing", "uid": None,
+                                      "body": body, "support": "room", "requested": None, "pose": pose,
+                                      "dims": [float(v) for v in (aabb[1] - aabb[0])] if aabb else None, "yaw": 0.0, "notes": []})
+
+        placed: dict[str, dict] = {}
+        for k, it in enumerate(shared_build_plan(record, layout_rec)):
+            if it["kind"] == "existing":
                 continue
-
-            bbox = o.get("bbox") or {}
-            dims = [float(bbox.get(a, 0.2)) for a in "xyz"]
-            sup = poses.get(r["support"]) if r else None
-            rule, target = "surface", surface
-            if r and r["support"] in structural:   # "on the floor", "next to the aisle": a floor object
-                rule = "floor"
-            elif sup and r["relation"] == "on" and sup["top"]:
-                rule, target = "on", sup["top"]
-            elif sup and r["relation"] in ("under", "beside"):
-                rule = r["relation"]
-            if rule == "surface" and (surface is None or max(dims) > FLOOR_OBJECT_DIM):
-                rule = "floor"
-
-            pos = None
-            if rule in ("on", "surface"):
-                key = face_key(target)
-                if key not in packers:
-                    items = face_items.get(key) or (face_items.get(("on", r["support"])) if rule == "on" else None) or []
-                    packers[key] = SurfacePacker(target["lo"], target["hi"])
-                    planned[key] = packers[key].plan(items)
-                xy = planned[key][raw] if raw in planned[key] else packers[key].take(dims)
-                if xy is not None:
-                    pos = xy + [target["z"] + DROP_GAP + dims[2] / 2]
-                elif rule == "on" and sup and sup["body"].startswith("ear_"):
-                    # a stack on an inserted object wider than itself: centred on top, recorded
-                    pos = list(target["center"]) + [target["z"] + DROP_GAP + dims[2] / 2]
-                    place["note"] = "oversize_stack"
-                else:  # the surface is full: the object goes to the floor beside the support
-                    place["note"] = "surface_full"
-                    rule = "floor" if rule == "surface" else "beside"
-            if pos is None:  # under / beside / floor: on the floor outside the support's footprint, facing the room centre
-                if rule in ("under", "beside") and sup and sup["aabb"] is not None:
-                    key, lo, hi = sup["body"], sup["aabb"][0], sup["aabb"][1]
-                elif surface:
-                    key, lo, hi = "main_surface", surface["lo"], surface["hi"]
-                else:
-                    key, lo, hi = "room", None, None
-                slot = floor_slots.setdefault(key, SlotAllocator()).take(max(dims[:2]))
-                if lo is not None:
-                    pos = floor_point(lo, hi, room_center, dims, slot)
-                else:
-                    pos = [room_center[0] + slot, room_center[1], dims[2] / 2 + DROP_GAP]
-
-            prefix = INSERT_PREFIX.format(i=k)
-            obj_xml = self._install_uid(o["uid"])
+            dims = it["dims"] or [0.2, 0.2, 0.2]
+            face, sup = support_face(it["support"], layout_rec, surface, faces, placed, bbox, floor_z)
+            if face is None:
+                face, sup = support_face("surface", layout_rec, surface, faces, placed, bbox, floor_z)
+                it["notes"].append("support_fallback")
+            if it["x"] is None or it["y"] is None:
+                x, y = (face["lo"][0] + face["hi"][0]) / 2, (face["lo"][1] + face["hi"][1]) / 2
+            else:
+                x, y = float(it["x"]), float(it["y"])
+            x, y, moved = clamp_xy(x, y, dims, it["yaw"], face["lo"], face["hi"])
+            if moved:
+                it["notes"].append("clamped")
+            pos = [x, y, face["z"] + DROP_GAP + dims[2] / 2]
+            quat = yaw_quat(dims, it["yaw"])
+            prefix = (EXTRA_PREFIX if it["kind"] == "extra" else INSERT_PREFIX).format(i=k)
+            obj_xml = self._install_uid(it["uid"])
             child = mj.MjSpec.from_file(str(obj_xml))
             _absolutize_assets(child, obj_xml.parent)
-            frame = spec.worldbody.add_frame(pos=pos)
+            frame = spec.worldbody.add_frame(pos=pos, quat=quat)
             roots = []
             b = child.worldbody.first_body()
             while b is not None:
                 roots.append(b)
                 b = child.worldbody.next_body(b)
-            attached_names = []
-            for b in roots:
-                attached = frame.attach_body(b, prefix, "")
-                attached_names.append(attached.name)
+            attached_names = [frame.attach_body(b, prefix, "").name for b in roots]
             body_name = attached_names[0]
             model = spec.compile()
             data = mj.MjData(model)
             geo = MjGeometry(mj, model, data)
             bid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, body_name)
-            poses[raw] = {"body": body_name, "aabb": geo.aabb(bid), "top": geo.top_face(bid)}
-            place.update(rule=rule, body=body_name, category=o.get("thor_type"), dims=dims,
-                         pose=list(map(float, pos)) + [1, 0, 0, 0], frame_pos=list(map(float, pos)))
-            rec["placements"].append(place)
+            top = geo.top_face(bid)
+            placed[it["key"]] = {"body": body_name, "rect": rect_of(x, y, dims, it["yaw"]), "top_z": pos[2] + dims[2] / 2,
+                                 "top": {"lo": top["lo"], "hi": top["hi"], "z": top["z"]} if top else None}
+            rec["placements"].append({"name": it["name"], "raw_name": it["raw_name"], "kind": it["kind"], "uid": it["uid"],
+                                      "body": body_name, "support": sup, "requested": [it["x"], it["y"]],
+                                      "pose": [float(v) for v in pos] + quat, "frame_pos": [float(v) for v in pos],
+                                      "frame_quat": [float(v) for v in quat], "dims": dims,
+                                      "yaw": it["yaw"], "visible": it["visible"], "stack_order": it["stack_order"], "notes": it["notes"]})
 
-        # settle the inserted objects until they rest (or SETTLE_MAX_STEPS) and write the resting
+        # settle the inserted bodies until they rest (or SETTLE_MAX_STEPS) and write the resting
         # poses back into the spec, so the saved scene loads at rest
-        inserted = [p for p in rec["placements"] if p["kind"] == "insert"]
+        inserted = [p for p in rec["placements"] if p["kind"] in ("insert", "extra")]
         rec["settle"] = None
         if inserted:
             model = spec.compile()
@@ -1038,17 +1162,21 @@ class MolmoSpacesBackend(Backend):
                 world_pos = data.xpos[bid].copy()
                 world_quat = data.xquat[bid].copy()
                 body = spec.body(p["body"])
-                body.pos = [float(v) for v in (world_pos - np.asarray(p["frame_pos"]))]
-                body.quat = _quat_wxyz(world_quat)
+                local_pos, local_quat = frame_local_pose(mj, p["frame_pos"], p["frame_quat"], world_pos, world_quat)
+                body.pos = local_pos
+                body.quat = local_quat
+                body.alt.type = mj.mjtOrientation.mjORIENTATION_QUAT
                 p["pose"] = [float(v) for v in world_pos] + _quat_wxyz(world_quat)
             model = spec.compile()
             data = mj.MjData(model)
         geo = MjGeometry(mj, model, data)
 
-        # cameras from the task objects' bounding boxes
+        # cameras from the task objects' bounding boxes (extras do not steer the view)
+        raws = [o["raw_name"] for o in record["objects"]]
+        focus = focus_object(record.get("text_observation", ""), raws)
         pts, focus_pt = [], None
         for p in rec["placements"]:
-            if not p["body"]:
+            if not p["body"] or p["kind"] == "extra":
                 continue
             bid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, p["body"])
             ab = geo.aabb(bid) if bid >= 0 else None
@@ -1057,15 +1185,15 @@ class MolmoSpacesBackend(Backend):
             if p["raw_name"] == focus:
                 focus_pt = c
         if focus_pt is None:
-            focus_pt = (surface["center"] + [surface["z"]]) if surface else (pts[0] if pts else room_center + [0.9])
+            focus_pt = (surface["center"] + [surface["z"]]) if surface else (pts[0] if pts else center + [0.9])
             if focus is None:
                 focus = "main_surface"
         if not pts:
             pts = [focus_pt]
-        planner = camera_from_points(pts, focus_pt, room_center)
+        planner = camera_from_points(pts, focus_pt, center)
         rec["focus_object"] = focus
         rec["cameras"] = {"planner": planner, "overview": overview_camera(planner),
-                          "topdown": topdown_camera(room_center, room_diag)}
+                          "topdown": topdown_camera(center, m["diagonal"])}
         rec["versions"] = self._versions()
         rec["status"] = "ok"
         return MolmoBuiltScene(mj, spec, model, data, rec, house_meta)
@@ -1093,7 +1221,7 @@ class MolmoSpacesBackend(Backend):
         best, best_key = None, None
         for b in room_bodies:
             if int(model.body_parentid[b]) != 0:
-                continue  # top-level bodies only; children are measured with their parent
+                continue  # top-level bodies only, children are measured with their parent
             face = geo.top_face(b, SURFACE_Z)
             if not face or face["area"] < SURFACE_MIN_AREA:
                 continue
@@ -1154,7 +1282,7 @@ class MolmoSpacesBackend(Backend):
         return MolmoBuiltScene(mj, spec, model, data, rec, meta)
 
 
-# ---------------------------------------------------------------- factory
+# ---------------------------------------------------------------- factory and drivers
 
 
 def make_backend(name: str) -> Backend:
@@ -1165,30 +1293,57 @@ def make_backend(name: str) -> Backend:
     raise ValueError(f"unknown backend {name!r}")
 
 
-def build_one(backend: Backend, record: dict, task_dir: Path) -> dict:
-    """Build, save and render one task; never raises. The task directory is removed first, so a
-    rebuild leaves no files from an earlier room choice. Returns the saved record, whose status is
-    ok, no_room, render_failed (scene saved, views missing) or error."""
-    room = None
-    if task_dir.exists():
-        shutil.rmtree(task_dir)
+def read_layout(task_dir: Path) -> tuple[dict | None, str | None]:
+    """(layout.json contents, None) when the task has a usable layout, else (None or the contents, why not)."""
+    p = task_dir / "layout.json"
+    if not p.exists():
+        return None, "no layout.json"
     try:
-        room = backend.pick_room(record)
-        if room is None:
-            rec = dict(record, status="no_room", error=None, backend=backend.name,
-                       missing_existing=record.get("_missing_existing", []),
-                       built_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-            task_dir.mkdir(parents=True, exist_ok=True)
-            (task_dir / "record.json").write_text(json.dumps(rec, indent=1))
-            return rec
-        scene = backend.build(record, room)
+        lay = json.loads(p.read_text())
+    except json.JSONDecodeError as e:
+        return None, f"layout.json unreadable: {e}"
+    if lay.get("status") not in ("ok", "issues"):
+        return lay, f"layout status {lay.get('status')}"
+    if not lay.get("room") or not isinstance(lay.get("layout"), dict):
+        return lay, "layout.json has no room or no layout"
+    return lay, None
+
+
+def clear_build_files(task_dir: Path) -> None:
+    """Remove a previous build's outputs and keep the layout stage's (layout.json, room_topdown.png)."""
+
+    if not task_dir.exists():
+        return
+    for p in task_dir.iterdir():
+        if p.is_dir() and p.name == "views":
+            shutil.rmtree(p)
+        elif p.is_file() and (p.name in BUILD_FILES or p.name.endswith("_scene.xml") or p.name.endswith("_metadata.json")):
+            p.unlink()
+
+def build_one(backend: Backend, record: dict, task_dir: Path) -> dict:
+    """Build, save and render one task from its layout.json. Never raises. Earlier build files are
+    removed first (the layout files stay), so a rebuild leaves nothing from an earlier room choice.
+    Returns the saved record, whose status is ok, no_layout, render_failed (scene saved, views
+    missing) or error."""
+    clear_build_files(task_dir)
+    task_dir.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    lay, why = read_layout(task_dir)
+    if why is not None:
+        rec = dict(record, status="no_layout", error=why, backend=backend.name, built_utc=stamp,
+                   layout_status=(lay or {}).get("status"))
+        rec.pop("_missing_existing", None)
+        (task_dir / "record.json").write_text(json.dumps(rec, indent=1))
+        return rec
+    try:
+        scene = backend.build(record, lay)
         rec = scene.save(task_dir)
     except Exception as e:  # noqa: BLE001 - recorded per task
+        r = lay["room"]
         rec = dict(record, status="error", error=f"{type(e).__name__}: {e}", traceback=traceback.format_exc(),
-                   backend=backend.name, built_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                   house=room.house if room else None, room_id=room.room_id if room else None,
-                   room_type=room.room_type if room else None)
-        task_dir.mkdir(parents=True, exist_ok=True)
+                   backend=backend.name, built_utc=stamp, house=r.get("house"), room_id=r.get("room_id"),
+                   room_type=r.get("room_type"), layout_status=lay.get("status"))
+        rec.pop("_missing_existing", None)
         (task_dir / "record.json").write_text(json.dumps(rec, indent=1))
         return rec
     try:

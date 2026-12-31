@@ -7,8 +7,10 @@ planner camera stored in record.json. Output in <scenes>/compare/:
   review.csv         task_id, scene, source, room, status, objects, accepted, note
                      (created only when absent, so hand-written verdicts survive re-runs)
 
-Usage: python src/sim/compare.py --scenes EARDataset/sim_scenes --dataset EARDataset/dataset.csv \
-           [--backend molmospaces|fake] [--limit N]
+Usage: python src/sim/compare.py --manifest src/sim/data/manifest.json --scenes EARDataset/sim_scenes \
+           --dataset EARDataset/dataset.csv [--backend molmospaces|fake] [--limit N | --tasks N]
+The caption names the layout stage's status for the task and the builder's placement notes (clamped,
+support_fallback, missing_in_layout) so the sheet shows where the scene departs from the answer.
 """
 from __future__ import annotations
 
@@ -22,19 +24,24 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from scene_builder import make_backend
+from scene_builder import make_backend, select_tasks
 
 PAIR_HEIGHT = 464
 SHEET_COLS, SHEET_ROWS = 3, 4
-CAPTION_H = 96
+CAPTION_H = 130
 
 
 def caption_lines(rec: dict) -> list[str]:
     objs = ", ".join(f"{o['name']} ({o['kind']}{'/' + o['match_level'] if o.get('match_level') else ''})" for o in rec["objects"])
     room = f"{rec.get('source')} {rec.get('house', '')}" + (f" {rec['room_id']} ({rec.get('room_type')})" if rec.get("room_id") else "")
-    return ([f"{rec['task_id']}  |  {rec['scene']}  |  {room}  |  status {rec.get('status')}"]
+    notes = [f"{p['name']}: {' '.join(p['notes'])}" for p in rec.get("placements", []) if p.get("notes")]
+    extras = [p["name"] for p in rec.get("placements", []) if p.get("kind") == "extra"]
+    lay = f"layout {rec.get('layout_status')}" + (f", {len(rec['layout_issues'])} warnings" if rec.get("layout_issues") else "")
+    return ([f"{rec['task_id']}  |  {rec['scene']}  |  {room}  |  status {rec.get('status')}  |  {lay}"]
             + textwrap.wrap("instruction: " + rec["instruction"], 150)[:2]
-            + textwrap.wrap("objects: " + objs, 150)[:2])
+            + textwrap.wrap("objects: " + objs, 150)[:2]
+            + textwrap.wrap("extras: " + (", ".join(extras) if extras else "none") + "  |  placement notes: "
+                            + ("; ".join(notes) if notes else "none"), 150)[:2])
 
 
 def pair_image(source: Image.Image | None, render: Image.Image | None, lines: list[str]) -> Image.Image:
@@ -69,17 +76,22 @@ def contact_sheet(pairs: list[Image.Image]) -> Image.Image:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--manifest", required=True, help="src/sim/data/manifest.json")
     ap.add_argument("--scenes", required=True, help="EARDataset/sim_scenes")
     ap.add_argument("--dataset", required=True, help="EARDataset/dataset.csv (its directory holds images/)")
     ap.add_argument("--backend", default="molmospaces", choices=["molmospaces", "fake"])
-    ap.add_argument("--limit", type=int, default=None)
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--limit", type=int, default=None, help="the first N manifest tasks")
+    g.add_argument("--tasks", type=int, default=None, help="the pilot's N tasks (scene_builder.select_tasks)")
     args = ap.parse_args(argv)
 
     scenes = Path(args.scenes)
     images_root = Path(args.dataset).parent / "images"
-    manifest = json.loads((scenes / "manifest.json").read_text())
+    manifest = json.loads(Path(args.manifest).read_text())
     if args.limit is not None:
         manifest = manifest[: args.limit]
+    elif args.tasks is not None:
+        manifest = select_tasks(manifest, args.tasks)
     backend = make_backend(args.backend)
     out = scenes / "compare"
     out.mkdir(parents=True, exist_ok=True)

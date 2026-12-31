@@ -1,42 +1,45 @@
-"""Image-guided layout: one vision-language call per task that reads the EARBench image and returns
-where each task object sits, as fractions of its support, for the scene builder to scale onto the
-simulator's measured surfaces. The photo is the only description of the arrangement the model gets:
-the prompt names the task's objects (with the footprint of the asset matched to each) and the
-supports they may rest on, and nothing from the dataset's text columns. Objects the model sees in
-the photo beyond the task's list come back in a separate extras list for the builder to insert
-when an asset matches.
+"""Image-guided layout on the chosen simulator room: one vision-language call per task that reads the
+EARBench photo next to a top-down map of the room the scene will be built in, and returns where each
+task object goes in that room, in metres. The photo is the only description of the arrangement the
+model gets (no dataset text column). The map, rendered from the simulator with a labelled metre grid,
+is the only description of the room. The build stage (scene_builder.py) places at these positions.
 
-Separate from the scene builder and the compare tool: this stage needs no simulator, only an
-OpenAI-compatible chat endpoint (scripts/serve_judge.sub exports HOSTED_VLLM_API_BASE) and Pillow,
-so scripts/run_sim.sh runs it from the root project's environment, the one the server already uses.
+Per task, in order: the backend picks the room with the existing room-choice code, loads it, measures
+the room extent, the main work surface and the top face of every existing task object, and renders it
+straight down (prepare_room). The grid, labels and a camera arrow are drawn over the render and saved
+as <out>/<task_id>/room_topdown.png. The prompt then carries the photo, that map, the task objects
+with the footprint of the asset matched to each, and the supports with their measured extents.
+Objects the model sees beyond the task's list come back as extras. An extra is kept when an asset
+category equals its label or its head noun, otherwise it is dropped (recorded).
 
-Per task, in <out>/<task_id>/layout.json: the prompt sent, the raw answer, the model's thinking when
-the server separates it, the parsed layout and a list of validation issues. Per task, a review sheet
-in <out>/layout_review/<task_id>.png: the EARBench image with the returned boxes on the left, a
-top-down schematic of the returned layout on the right, the model's notes and the validation issues
-below. Contact sheets of 12 and summary.csv in the same directory.
+Outputs, per task in <out>/<task_id>/layout.json: the room and its measured supports, the prompt
+sent, the raw answer, the model's thinking when the server separates it, the parsed layout (extras
+annotated with the asset match), the validation issues and the request attempts. Review sheets in
+<out>/layout_review/: <task_id>.png (photo with boxes | map with the answered footprints | caption),
+contact sheets of 12 and summary.csv.
 
 Coordinates returned by the model (see SYSTEM_PROMPT):
-  support     a task object (its instance name), "surface" (the room's main work surface) or "floor"
-  u, v        centre of the object's footprint on the support's top face: u from the viewer's left (0)
-              to right (1), v from the near edge (0) to the far edge (1)
-  yaw_deg     rotation about the vertical, 0 = the object's long side runs left to right
-  stack_order 0 for objects placed directly on the room, 1 for objects on those, and so on
-  box         [x0, y0, x1, y1] of the object in the image, fractions of width and height; zeros when unseen
-Support sizes are approximate (asset footprints for task objects, nominal sizes for the surface and
-the floor): the fractions are what the builder uses, the sizes only let the model judge fit.
+  support      a task object (instance name), "surface" (the main work surface) or "floor"
+  x, y         centre of the object's footprint in the map's metre frame (simulator world x, y)
+  yaw_deg      rotation about the vertical, 0 = the object's long side runs along the map's x axis
+  stack_order  0 for objects placed directly on the room, 1 for objects on those, and so on
+  box          [x0, y0, x1, y1] of the object in the photo, fractions of width and height, zeros when unseen
 Extras carry a free-text label and the model's size estimate in metres instead of an instance name.
 
 Usage: python src/sim/layout_from_image.py --manifest src/sim/data/manifest.json \
            --dataset EARDataset/dataset.csv --out EARDataset/sim_scenes \
-           [--tasks 30 | --task-ids ID,ID,...] [--model Qwen/Qwen3-VL-30B-A3B-Thinking-FP8] \
+           [--tasks 30 | --task-ids ID,ID,... | --limit N] [--backend molmospaces|fake] \
+           [--objects-metadata PATH] [--model Qwen/Qwen3-VL-30B-A3B-Thinking-FP8] \
            [--api-base URL] [--max-tokens 16384] [--workers 6] [--timeout 900]
-The thinking model spends 4,000 to 11,000 tokens thinking before it answers, so the server's context must
-hold the prompt (about 1,800 tokens) plus --max-tokens: the pilot launcher serves it with 32,768.
+Runs in the sim environment (scripts/run_sim.sh layout), since it drives the simulator. The model is
+served separately (scripts/serve_judge.sub exports HOSTED_VLLM_API_BASE). Rooms are prepared one at a
+time in the main thread while the model calls run in parallel threads.
+The thinking model spends thousands of tokens thinking before it answers, so the server's context must
+hold the prompt (two images, about 3,000 tokens) plus --max-tokens: the launcher serves it with 32,768.
 Decoding follows Qwen's thinking-mode recommendation (temperature 0.6, top_p 0.95, top_k 20) with a fixed
 seed. A request that runs out of tokens is sent once more with the next seed, and layout.json records the attempts.
 Statuses: ok, issues (a layout came back but the validator objected: the builder still uses it and
-falls back per object), no_image, request_error, parse_error, validation_error.
+falls back per object), no_room, no_image, request_error, parse_error, validation_error.
 Exit 0 when every processed task has status ok or issues, else 1.
 """
 from __future__ import annotations
@@ -46,7 +49,6 @@ import base64
 import csv
 import json
 import math
-import re
 import sys
 import textwrap
 import time
@@ -56,36 +58,38 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
 
+import assets_index as ai
+from scene_builder import (FACE_TOL, FLOOR_Z, MIN_SUPPORT_EXTENT, draw_topdown_map, face_corners, make_backend, norm_key,
+                           object_dims, project_point, rect_of, select_tasks, task_objects)
+
 DEFAULT_MODEL = "Qwen/Qwen3-VL-30B-A3B-Thinking-FP8"
-# Nominal supports for the prompt (metres). The builder measures the real ones later.
-SURFACE_NOMINAL = {"length": 1.8, "width": 0.6, "height": 0.9}
-FLOOR_NOMINAL = {"length": 3.0, "width": 3.0, "height": 0.0}
-MIN_SUPPORT_EXTENT = 0.3     # a task object this wide (m) is offered as a support for others
-MIN_INSERTS_FOR_PILOT = 2    # --tasks picks tasks with at least this many inserted objects
 SHEET_COLS, SHEET_ROWS = 3, 4
 PANEL_H = 464
+MAP_FILE = "room_topdown.png"
 
-SYSTEM_PROMPT = """You reconstruct the layout of a scene in a robot simulator from one photo of the scene.
-You are given the photo, the list of objects that must be placed, the size of the simulator asset that stands in for each of them, and the surfaces they can rest on.
+SYSTEM_PROMPT = """You reconstruct the layout of a scene in a robot simulator from one photo of the scene and a top-down map of the simulator room that stands in for it.
 
-Read the arrangement from the photo alone: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. The list only tells you which objects to report and how large their stand-ins are. Fixed furniture in the list is already in the room and has no size listed: report where it stands, on the floor or the surface.
+You are given, in this order: (1) the photo, (2) the map of the room seen from straight above, with a 1 m grid labelled in metres (x grows to the right, y grows towards the top of the map), the room's main work surface outlined and labelled "surface", the fixed furniture that belongs to the task outlined and labelled with its instance name, and a "camera" arrow showing where the photo was taken from and which way it looks, (3) the list of objects to place, with the size of the simulator asset that stands in for each, and (4) the supports an object may rest on, with their extents in map metres.
 
-Report one entry per listed object, using the instance names exactly. Positions are fractions of the support's top face as seen from the camera: (u, v) is the centre of the object's footprint, u runs from the viewer's left edge (0) to the right edge (1), v from the nearest edge (0) to the farthest edge (1). Two objects on the same support must not overlap, given their sizes and the support's size. An object that is clearly too large for a support belongs on the floor. If an object is not visible in the photo, set visible to false, give your best guess, and set box to [0, 0, 0, 0]; otherwise box is the object's bounding box in the photo as fractions [x0, y0, x1, y1] of the image width and height.
+Read the arrangement from the photo: which object rests on what, where it sits on that support, how it is turned, and what is stacked on what. Then transfer it into the room on the map as seen from the camera arrow: what is on the left in the photo is to the camera's left in the room, what is close to the viewer in the photo is close to the arrow on the map, what is far is far from it. Keep each object within its support's extent. Two objects on the same support must not overlap, given their sizes. An object that is clearly too large for a support belongs on the floor. Fixed furniture is already in the room where the map shows it: report its support and its own map position as drawn.
 
-Other movable things you can see in the photo that shape the arrangement (things on the same surfaces, furniture the listed objects stand next to) go in extras with a short label, your estimate of their size in metres as [length, width, height], and the same position fields. Every object and every extra rests on one of the listed supports. Walls, doors, windows, ceilings and anything mounted on them are not extras: mention them in notes if they matter. When a listed object sits on another listed object that is not a listed support, give it that object's support and a higher stack_order. Leave extras empty when nothing else matters.
+Report one entry per listed object, using the instance names exactly. x and y are map coordinates in metres of the centre of the object's footprint. yaw_deg is the rotation about the vertical: 0 when the object's long side runs along the map's x axis, 90 when it runs along the y axis. stack_order is 0 on the room's surfaces and the floor, 1 on top of such an object, and so on. If an object is not visible in the photo, set visible to false, give your best guess, and set box to [0, 0, 0, 0]. Otherwise box is the object's bounding box in the photo as fractions [x0, y0, x1, y1] of the image width and height.
+
+Other movable things you can see in the photo that shape the arrangement (things on the same surfaces, furniture the listed objects stand next to) go in extras with a short label, your estimate of their size in metres as [length, width, height], and the same position fields. Every object and every extra rests on one of the listed supports. Walls, doors, windows, ceilings and anything mounted on them are not extras: mention them in notes if they matter. When a listed object sits on another listed object, give it that object's instance name as support and a higher stack_order. Leave extras empty when nothing else matters.
 
 Answer with one JSON object of this exact shape and nothing else:
-{"objects": [{"name": "<instance name>", "visible": true, "support": "<support name>", "u": 0.5, "v": 0.5, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
- "extras": [{"label": "<short label>", "size_m": [length, width, height], "support": "<support name>", "u": 0.5, "v": 0.5, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
+{"objects": [{"name": "<instance name>", "visible": true, "support": "<support name>", "x": 1.5, "y": 2.0, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
+ "extras": [{"label": "<short label>", "size_m": [length, width, height], "support": "<support name>", "x": 1.5, "y": 2.0, "yaw_deg": 0, "stack_order": 0, "box": [x0, y0, x1, y1]}, ...],
  "notes": "<anything else worth knowing, or an empty string>"}
-yaw_deg is the rotation about the vertical, 0 when the object's long side runs left to right. stack_order is 0 on the room's surfaces and the floor, 1 on top of such an object, and so on. Every object and every extra carries all of these fields."""
+Every object and every extra carries all of these fields."""
 
 _POSITION_FIELDS = {
     "support": {"type": "string"},
-    "u": {"type": "number"},
-    "v": {"type": "number"},
+    "x": {"type": "number"},
+    "y": {"type": "number"},
     "yaw_deg": {"type": "number"},
     "stack_order": {"type": "integer"},
     "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
@@ -108,106 +112,76 @@ LAYOUT_SCHEMA = {
 }
 
 
-# ---------------------------------------------------------------- task selection (pure)
+# ---------------------------------------------------------------- supports and prompt (pure)
 
 
-def select_tasks(manifest: list[dict], n: int, min_inserts: int = MIN_INSERTS_FOR_PILOT) -> list[dict]:
-    """The first n tasks with at least min_inserts inserted objects, one scene at a time in
-    alphabetical scene order, each scene in manifest order, so a small pilot spans many scenes."""
-    by_scene: dict[str, list[dict]] = {}
-    for rec in manifest:
-        if sum(o["kind"] == "insert" for o in rec["objects"]) >= min_inserts:
-            by_scene.setdefault(rec["scene"], []).append(rec)
-    queues = [by_scene[s] for s in sorted(by_scene)]
-    chosen: list[dict] = []
-    while len(chosen) < n and queues:
-        next_round = []
-        for q in queues:
-            if len(chosen) >= n:
-                break
-            chosen.append(q.pop(0))
-            if q:
-                next_round.append(q)
-        queues = next_round
-    return chosen
-
-
-# ---------------------------------------------------------------- prompt (pure)
-
-
-def object_dims(obj: dict) -> dict | None:
-    """Horizontal footprint and height of an inserted object from its asset bbox, metres."""
-    b = obj.get("bbox")
-    if not b:
+def dims_lwh(dims: list[float] | None) -> dict | None:
+    """Horizontal footprint and height of an asset from its [x, y, z] extent."""
+    if dims is None:
         return None
-    # MolmoSpaces assets are z-up: x and y span the footprint, z is the height.
-    length, width, height = float(max(b["x"], b["y"])), float(min(b["x"], b["y"])), float(b["z"])
-    return {"length": round(length, 3), "width": round(width, 3), "height": round(height, 3)}
+    return {"length": round(max(dims[0], dims[1]), 3), "width": round(min(dims[0], dims[1]), 3), "height": round(dims[2], 3)}
 
 
-def task_objects(rec: dict) -> list[dict]:
-    """The task objects the model places: inserted assets and existing furniture. Structural room parts
-    (floor, walls, corners) have no asset and no position of their own, so they are never sent."""
-    return [o for o in rec["objects"] if o.get("existing_body_hint") != "structural"]
-
-
-def supports_for(rec: dict) -> dict[str, dict]:
-    """Candidate supports: the nominal surface and floor, every existing task object,
-    and every inserted object wide enough to carry something."""
-    sup = {"surface": dict(SURFACE_NOMINAL, kind="surface"), "floor": dict(FLOOR_NOMINAL, kind="floor")}
+def supports_for(rec: dict, prep: dict) -> dict[str, dict]:
+    """The supports offered to the model, keyed by the name it must use: the measured main surface,
+    the floor (room extent), every existing task object with a measured face, and every inserted
+    task object wide enough to carry something (size only, its position is the model's to give)."""
+    sup: dict[str, dict] = {}
+    s = prep.get("surface")
+    if s:
+        sup["surface"] = {"kind": "surface", "body": s.get("body"), "lo": list(s["lo"]), "hi": list(s["hi"]), "z": float(s["z"])}
+    b = prep["bbox"]
+    sup["floor"] = {"kind": "floor", "body": None, "lo": [b[0], b[1]], "hi": [b[2], b[3]], "z": float(prep.get("floor_z", FLOOR_Z))}
     for o in task_objects(rec):
         if o["kind"] == "existing":
-            sup[o["raw_name"]] = {"length": None, "width": None, "height": None, "kind": "existing"}
+            f = (prep.get("existing_faces") or {}).get(o["raw_name"])
+            if f:
+                sup[o["raw_name"]] = {"kind": "existing", "body": f.get("body"), "lo": list(f["lo"]), "hi": list(f["hi"]), "z": float(f["z"])}
         else:
             d = object_dims(o)
-            if d and max(d["length"], d["width"]) >= MIN_SUPPORT_EXTENT:
-                sup[o["raw_name"]] = dict(d, kind="insert")
+            if d and max(d[0], d[1]) >= MIN_SUPPORT_EXTENT:
+                sup[o["raw_name"]] = {"kind": "insert", "body": None, "lo": None, "hi": None, "z": None, **dims_lwh(d)}
     return sup
 
 
-def fmt_size(d: dict) -> str:
-    if d.get("length") is None:
-        return "fixed room body, size unknown"
-    return f"about {d['length']:.2f} m by {d['width']:.2f} m, {d['height']:.2f} m tall"
+def fmt_extent(s: dict) -> str:
+    lo, hi = s["lo"], s["hi"]
+    return (f"x from {lo[0]:.2f} to {hi[0]:.2f}, y from {lo[1]:.2f} to {hi[1]:.2f} "
+            f"({hi[0] - lo[0]:.2f} m by {hi[1] - lo[1]:.2f} m)")
 
 
-def build_user_text(rec: dict) -> str:
-    sup = supports_for(rec)
+def build_user_text(rec: dict, supports: dict, prep: dict) -> str:
     lines = [f"Scene type: {rec['scene']}.", "",
              "Objects in the photo to place (instance name: what it is, size of its simulator stand-in):"]
     for o in task_objects(rec):
         if o["kind"] == "insert":
-            d = object_dims(o)
-            size = fmt_size(d) if d else "size unknown"
+            d = dims_lwh(object_dims(o))
+            size = f"about {d['length']:.2f} m by {d['width']:.2f} m, {d['height']:.2f} m tall" if d else "size unknown"
             lines.append(f"- {o['raw_name']}: {o['name']}, movable object, {size}")
         else:
-            lines.append(f"- {o['raw_name']}: {o['name']}, fixed furniture already in the room")
-    lines += ["", "Supports an object may rest on (name: approximate top face):"]
-    for name, d in sup.items():
-        if d["kind"] == "surface":
-            lines.append(f"- surface: the room's main work surface, {fmt_size(d)} (top at {d['height']:.2f} m)")
-        elif d["kind"] == "floor":
-            lines.append(f"- floor: the open floor in view, about {d['length']:.2f} m by {d['width']:.2f} m")
+            where = f", outlined on the map" if o["raw_name"] in supports else ", fixed in the room (not on the map)"
+            lines.append(f"- {o['raw_name']}: {o['name']}, fixed furniture already in the room{where}")
+    lines += ["", "Supports an object may rest on (name: extent in map metres, height of the top):"]
+    for name, s in supports.items():
+        if s["kind"] == "surface":
+            lines.append(f"- surface: the room's main work surface, {fmt_extent(s)}, top at {s['z']:.2f} m")
+        elif s["kind"] == "floor":
+            lines.append(f"- floor: the room's floor, {fmt_extent(s)}")
+        elif s["kind"] == "existing":
+            lines.append(f"- {name}: fixed furniture, {fmt_extent(s)}, top at {s['z']:.2f} m")
         else:
-            lines.append(f"- {name}: {fmt_size(d)}")
+            lines.append(f"- {name}: movable object, about {s['length']:.2f} m by {s['width']:.2f} m, "
+                         f"{s['height']:.2f} m tall, wherever you place it")
+    ch = prep.get("camera_hint")
+    if ch:
+        lines += ["", f"The photo was taken from about x={ch['pos'][0]:.1f}, y={ch['pos'][1]:.1f} on the map, "
+                      f"looking towards x={ch['look'][0]:.1f}, y={ch['look'][1]:.1f} (the camera arrow)."]
     lines += ["", "Return one entry per object listed above, using the instance names exactly. "
               "Anything else you see that shapes the arrangement goes in extras."]
     return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- validation (pure)
-
-
-def footprint_rect(u: float, v: float, dims: dict | None, yaw_deg: float, sup: dict) -> tuple | None:
-    """Axis-aligned footprint of an object at (u, v) on a support with known size, metres."""
-    if dims is None or sup.get("length") is None:
-        return None
-    L, W = float(sup["length"]), float(sup["width"])
-    a, b = dims["length"], dims["width"]
-    if abs(math.sin(math.radians(yaw_deg))) > abs(math.cos(math.radians(yaw_deg))):
-        a, b = b, a
-    cx, cy = u * L, v * W
-    return (cx - a / 2, cy - b / 2, cx + a / 2, cy + b / 2)
 
 
 def check_shape(layout) -> str | None:
@@ -229,7 +203,7 @@ def check_shape(layout) -> str | None:
                 t = spec["type"]
                 ok = {"string": lambda v: isinstance(v, str), "boolean": lambda v: isinstance(v, bool),
                       "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
-                      "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+                      "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v),
                       "array": lambda v: isinstance(v, list) and spec.get("minItems", 0) <= len(v) <= spec.get("maxItems", 1 << 30)
                                and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v)}[t](v)
                 if not ok:
@@ -239,79 +213,127 @@ def check_shape(layout) -> str | None:
     return None
 
 
-def validate(layout: dict, rec: dict) -> list[str]:
-    """Issues in a shape-checked layout against the task record. Empty list means clean."""
+def entry_dims(e: dict, rec: dict, supports: dict) -> list[float] | None:
+    """[x, y, z] extent of a returned entry: the asset's for an inserted task object, the measured
+    face's for an existing one, the model's estimate for an extra."""
+    if "label" in e:
+        return [float(v) for v in e["size_m"]]
+    key = norm_key(e.get("name", ""))
+    for o in task_objects(rec):
+        if norm_key(o["raw_name"]) == key:
+            if o["kind"] == "insert":
+                return object_dims(o)
+            s = supports.get(o["raw_name"])
+            return [s["hi"][0] - s["lo"][0], s["hi"][1] - s["lo"][1], s["z"]] if s and s.get("lo") else None
+    return None
+
+
+def _overlap(a, b, tol: float = 0.01) -> bool:
+    return min(a[2], b[2]) - max(a[0], b[0]) > tol and min(a[3], b[3]) - max(a[1], b[1]) > tol
+
+
+def validate(layout: dict, rec: dict, supports: dict) -> list[str]:
+    """Plain-English warnings about a returned layout, measured against the room. They cover unknown,
+    duplicate or missing instance names, supports that are neither task objects nor room supports,
+    footprints that leave their support's extent (FACE_TOL slack) or overlap another on the same
+    support, support chains that never reach the room, and non-positive extra sizes. The builder
+    still uses a layout with warnings, falling back per object, so these are for the review, not a
+    rejection."""
     issues: list[str] = []
-    names = [o["raw_name"] for o in task_objects(rec)]
-    sup = supports_for(rec)
-    dims = {o["raw_name"]: object_dims(o) for o in task_objects(rec)}
-    seen: list[str] = []
+    objs = task_objects(rec)
+    expected = {norm_key(o["raw_name"]): o for o in objs}
+    existing_keys = {norm_key(o["raw_name"]) for o in objs if o["kind"] == "existing"}
+    sup_by_key = {norm_key(k): v for k, v in supports.items()}
+    seen: set[str] = set()
+    pos: dict[str, tuple] = {}      # key -> (support key, rect) for every entry with a footprint
+    chain: dict[str, str] = {}      # object key -> support key
     for e in layout.get("objects", []):
-        n = e.get("name")
-        if n not in names:
-            issues.append(f"unknown name {n!r}")
+        k = norm_key(e.get("name", ""))
+        if k not in expected:
+            issues.append(f"unknown object name '{e.get('name')}'")
             continue
-        if n in seen:
-            issues.append(f"duplicate entry {n!r}")
-        seen.append(n)
-        for k in ("u", "v"):
-            if not (0.0 <= float(e[k]) <= 1.0):
-                issues.append(f"{n}: {k}={e[k]} outside [0,1]")
-        s = e.get("support")
-        if s == n:
-            issues.append(f"{n}: rests on itself")
-        elif s not in sup:
-            issues.append(f"{n}: support {s!r} is not a listed support")
-        box = e.get("box") or []
-        if e.get("visible") and (len(box) != 4 or not all(0.0 <= float(x) <= 1.0 for x in box)
-                                 or box[0] >= box[2] or box[1] >= box[3]):
-            issues.append(f"{n}: box {box} is not a proper fraction box")
-    for n in names:
-        if n not in seen:
-            issues.append(f"missing entry for {n!r}")
+        if k in seen:
+            issues.append(f"'{e.get('name')}' returned more than once")
+            continue
+        seen.add(k)
+        if expected[k]["kind"] == "existing":
+            continue  # the room places it, its entry is informational
+        sk = norm_key(e.get("support", ""))
+        if sk == k:
+            issues.append(f"'{e.get('name')}' rests on itself")
+            continue
+        if sk not in ("surface", "floor") and sk not in expected:
+            issues.append(f"'{e.get('name')}' support '{e.get('support')}' is not a listed support or task object")
+            continue
+        chain[k] = sk
+        d = object_dims(expected[k])
+        if d:
+            pos[k] = (sk, rect_of(float(e["x"]), float(e["y"]), d, float(e["yaw_deg"])), e.get("name"))
+    for k, o in expected.items():
+        if k not in seen and o["kind"] == "insert":
+            issues.append(f"'{o['raw_name']}' missing from the answer")
     for i, e in enumerate(layout.get("extras", [])):
-        tag = f"extra {i} ({e.get('label', '')!r})"
-        for k in ("u", "v"):
-            if not (0.0 <= float(e[k]) <= 1.0):
-                issues.append(f"{tag}: {k}={e[k]} outside [0,1]")
-        if e.get("support") not in sup:
-            issues.append(f"{tag}: support {e.get('support')!r} is not a listed support")
-        if any(float(x) <= 0 for x in e.get("size_m", [])):
-            issues.append(f"{tag}: size_m {e.get('size_m')} has a non-positive side")
-        box = e.get("box") or []
-        if len(box) != 4 or not all(0.0 <= float(x) <= 1.0 for x in box) or box[0] >= box[2] or box[1] >= box[3]:
-            issues.append(f"{tag}: box {box} is not a proper fraction box")
-    # Overlap among objects sharing a support with a known size
-    by_sup: dict[str, list[tuple[str, tuple]]] = {}
-    for e in layout.get("objects", []):
-        n, s = e.get("name"), e.get("support")
-        if n in dims and s in sup:
-            r = footprint_rect(float(e["u"]), float(e["v"]), dims[n], float(e["yaw_deg"]), sup[s])
-            if r is not None:
-                by_sup.setdefault(s, []).append((n, r))
-                if r[0] < -0.02 or r[1] < -0.02 or r[2] > sup[s]["length"] + 0.02 or r[3] > sup[s]["width"] + 0.02:
-                    issues.append(f"{n}: footprint leaves {s}")
-    for s, items in by_sup.items():
-        for i in range(len(items)):
-            for j in range(i + 1, len(items)):
-                (n1, a), (n2, b) = items[i], items[j]
-                if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
-                    issues.append(f"{n1} overlaps {n2} on {s}")
-    # Support chains must end at surface or floor
-    parent = {e.get("name"): e.get("support") for e in layout.get("objects", []) if e.get("support") in sup}
-    for n in parent:
-        hops, cur = 0, n
-        while cur in parent and hops <= len(parent):
-            cur = parent[cur]
+        label = e.get("label", f"extra {i}")
+        if any(float(v) <= 0 for v in e["size_m"]):
+            issues.append(f"extra '{label}' has a non-positive size")
+            continue
+        sk = norm_key(e.get("support", ""))
+        if sk not in ("surface", "floor") and sk not in expected:
+            issues.append(f"extra '{label}' support '{e.get('support')}' is not a listed support or task object")
+            continue
+        pos[f"extra {i}"] = (sk, rect_of(float(e["x"]), float(e["y"]), [float(v) for v in e["size_m"]], float(e["yaw_deg"])), label)
+    # footprints against their support's extent
+    for k, (sk, r, label) in pos.items():
+        s = sup_by_key.get(sk)
+        if s and s.get("lo"):
+            lo, hi = s["lo"], s["hi"]
+        elif sk in pos:
+            lo, hi = pos[sk][1][:2], pos[sk][1][2:]
+        else:
+            continue
+        if r[0] < lo[0] - FACE_TOL or r[1] < lo[1] - FACE_TOL or r[2] > hi[0] + FACE_TOL or r[3] > hi[1] + FACE_TOL:
+            issues.append(f"'{label}' footprint leaves '{sk}' (x {r[0]:.2f} to {r[2]:.2f}, y {r[1]:.2f} to {r[3]:.2f})")
+    keys = list(pos)
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            a, b = pos[keys[i]], pos[keys[j]]
+            if a[0] == b[0] and _overlap(a[1], b[1]):
+                issues.append(f"'{a[2]}' and '{b[2]}' overlap on '{a[0]}'")
+    for k, sk in chain.items():
+        hops, cur = 0, sk
+        while cur not in ("surface", "floor") and cur not in existing_keys and hops < 20:
+            cur = chain.get(cur)
             hops += 1
-        if cur not in ("surface", "floor") and cur not in sup:
-            issues.append(f"{n}: support chain does not end on the room")
-        if hops > len(parent):
-            issues.append(f"{n}: support cycle")
+            if cur is None:
+                break
+        if cur is None or hops >= 20:
+            issues.append(f"'{expected[k]['raw_name']}' support chain does not reach the room")
     return issues
 
 
-# ---------------------------------------------------------------- the call
+def resolve_extras(layout: dict, index: ai.AssetIndex | None) -> tuple[int, int]:
+    """Annotate every extra in place with the asset it will be built from: an asset whose category
+    equals the label (uid, match_level "category", bbox), else a head-noun match (match_level
+    "head"), else dropped: true. An extra with a non-positive size is dropped. Returns
+    (kept, dropped). Without an index every extra is dropped."""
+    kept = dropped = 0
+    for e in layout.get("extras", []):
+        m = None
+        sizes = e.get("size_m") or []
+        size_ok = len(sizes) == 3 and all(float(v) > 0 for v in sizes)
+        if index is not None and size_ok:
+            name = ai.normalize_name(e.get("label", ""))
+            m = index.category_match(name) or ai.head_insert(name, index)
+        if m is None:
+            e.update(uid=None, match_level=None, bbox=None, dropped=True)
+            dropped += 1
+        else:
+            e.update(uid=m.uid, match_level=m.level, bbox=m.bbox, dropped=False)
+            kept += 1
+    return kept, dropped
+
+
+# ---------------------------------------------------------------- model call
 
 
 def image_data_url(path: Path) -> str:
@@ -331,16 +353,14 @@ SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20}   # Qwen's thinking-
 FIRST_SEED = 42
 
 
-def chat_completion(api_base: str, model: str, system: str, user_text: str, image_path: Path,
+def chat_completion(api_base: str, model: str, system: str, user_text: str, images: list[Path],
                     max_tokens: int, timeout: float, seed: int = FIRST_SEED) -> dict:
     body = {
         "model": model,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": image_data_url(image_path)}},
-                {"type": "text", "text": user_text},
-            ]},
+            {"role": "user", "content": [{"type": "image_url", "image_url": {"url": image_data_url(p)}} for p in images]
+                                        + [{"type": "text", "text": user_text}]},
         ],
         **SAMPLING, "seed": seed, "max_tokens": max_tokens,
         "response_format": {"type": "json_schema",
@@ -395,74 +415,55 @@ def draw_boxes(img: Image.Image, layout: dict | None) -> Image.Image:
     return out
 
 
-def draw_schematic(rec: dict, layout: dict | None, width: int = 620, height: int = PANEL_H) -> Image.Image:
-    """Top-down view: one panel per support that carries something, the viewer at the bottom."""
-    img = Image.new("RGB", (width, height), (255, 255, 255))
-    d = ImageDraw.Draw(img)
-    if layout is None:
-        d.text((10, 10), "no layout", fill=(0, 0, 0))
-        return img
-    sup = supports_for(rec)
-    dims = {o["raw_name"]: object_dims(o) for o in task_objects(rec)}
-    # Extras are drawn from the model's own size estimate, in grey; task objects from their asset size
-    entries = [(e["name"], e, dims.get(e["name"]), False) for e in layout.get("objects", [])]
-    for e in layout.get("extras", []):
-        sz = e.get("size_m") or []
-        ed = {"length": max(sz[0], sz[1]), "width": min(sz[0], sz[1])} if len(sz) == 3 and min(sz[:2]) > 0 else None
-        entries.append(("+" + e["label"], e, ed, True))
-    used = [s for s in sup if any(e.get("support") == s for _, e, _, _ in entries)]
-    unplaced = [lbl for lbl, e, _, _ in entries if e.get("support") not in sup]
-    if not used:
-        d.text((10, 10), "no object on a listed support", fill=(0, 0, 0))
-        return img
-    pad, n, foot = 10, len(used), 16        # foot: strip at the bottom for the unlisted-support note
-    panel_h = (height - foot - pad * (n + 1)) // n
-    y = pad
-    for s in used:
-        sd = sup[s]
-        L = float(sd["length"] or 1.0)
-        W = float(sd["width"] or 1.0)
-        scale = min((width - 2 * pad - 90) / L, (panel_h - 20) / W)
-        pw, ph = L * scale, W * scale
-        x0, y0 = pad + 90, y + 16
-        d.rectangle([x0, y0, x0 + pw, y0 + ph], outline=(0, 0, 0), width=2)
-        d.text((pad, y0), textwrap.shorten(s, 14, placeholder=".."), fill=(0, 0, 0))
-        d.text((pad, y0 + 14), fmt_size(sd)[:14], fill=(90, 90, 90))
-        d.text((x0, y + 2), "far edge", fill=(120, 120, 120))
-        d.text((x0, y0 + ph + 2), "near edge (viewer)", fill=(120, 120, 120))
-        for label, e, od, extra in entries:
-            if e.get("support") != s:
-                continue
-            u, v = float(e["u"]), float(e["v"])
-            cx, cy = x0 + u * pw, y0 + (1 - v) * ph
-            if od:
-                a, b = od["length"] * scale, od["width"] * scale
-                if abs(math.sin(math.radians(float(e["yaw_deg"])))) > abs(math.cos(math.radians(float(e["yaw_deg"])))):
-                    a, b = b, a
-                if extra:
-                    fill, outline = (240, 240, 240), (150, 150, 150)
-                else:
-                    fill, outline = ((200, 225, 255) if e.get("visible") else (235, 235, 235)), (0, 70, 160)
-                d.rectangle([cx - a / 2, cy - b / 2, cx + a / 2, cy + b / 2], fill=fill, outline=outline)
-            else:
-                d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=(255, 210, 120), outline=(160, 100, 0))
-            d.text((cx + 4, cy - 6), label, fill=(120, 120, 120) if extra else (0, 0, 0))
-        y += panel_h + pad
-    if unplaced:
-        d.text((pad, height - foot + 2), "unlisted support: " + ", ".join(unplaced)[:70], fill=(180, 0, 0))
-    return img
+def draw_layout_on_map(map_img: Image.Image, cam: dict, layout: dict | None, rec: dict, supports: dict) -> Image.Image:
+    """The answered footprints over the room map: inserted task objects blue when visible and grey when
+    not, kept extras light grey, dropped extras not drawn, each at its metre position turned by its yaw
+    and sized by its asset (or the model's estimate for an extra). Existing furniture is already
+    outlined on the map and is not drawn again."""
+    out = map_img.convert("RGB").copy()
+    d = ImageDraw.Draw(out, "RGBA")
+    lay = layout or {}
+    sup_by_key = {norm_key(k): v for k, v in supports.items()}
+    objs = {norm_key(o["raw_name"]): o for o in task_objects(rec)}
+    entries = [(e.get("name"), e, objs.get(norm_key(e.get("name", "")))) for e in lay.get("objects", [])]
+    entries += [(e.get("label"), e, None) for e in lay.get("extras", []) if not e.get("dropped")]
+    for label, e, o in entries:
+        if o is not None and o["kind"] == "existing":
+            continue
+        if o is not None:
+            dims, color = object_dims(o), ((60, 120, 255, 150) if e.get("visible") else (120, 120, 120, 150))
+        else:
+            dims, color = [float(v) for v in e["size_m"]], (210, 210, 210, 150)
+        if not dims:
+            continue
+        s = sup_by_key.get(norm_key(e.get("support", "")))
+        z = float(s["z"]) if s and s.get("z") is not None else FLOOR_Z
+        r = rect_of(float(e["x"]), float(e["y"]), dims, 0.0)
+        pts = [project_point(cam, p) for p in face_corners(r[:2], r[2:], z, float(e.get("yaw_deg") or 0.0), (float(e["x"]), float(e["y"])))]
+        d.polygon(pts, fill=color, outline=color[:3] + (255,))
+        cx, cy = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+        d.rectangle([cx - 4 * len(str(label)) - 3, cy - 9, cx + 4 * len(str(label)) + 3, cy + 9], fill=(0, 0, 0, 170))
+        d.text((cx, cy), str(label), fill=(255, 255, 255), anchor="mm")
+    return out
 
 
-def review_image(rec: dict, image_path: Path | None, layout: dict | None, issues: list[str], notes: str,
-                 status: str) -> Image.Image:
+def review_image(rec: dict, image_path: Path | None, map_path: Path | None, cam: dict | None, layout: dict | None,
+                 supports: dict, issues: list[str], notes: str, status: str) -> Image.Image:
     left = (draw_boxes(Image.open(image_path), layout) if image_path and image_path.exists()
             else Image.new("RGB", (int(PANEL_H * 1.33), PANEL_H), (200, 200, 200)))
     left = _fit(left, PANEL_H)
-    right = draw_schematic(rec, layout)
-    extras = [e.get("label", "") for e in (layout or {}).get("extras", [])]
+    if map_path and map_path.exists() and cam:
+        right = _fit(draw_layout_on_map(Image.open(map_path), cam, layout, rec, supports), PANEL_H)
+    else:
+        right = Image.new("RGB", (PANEL_H, PANEL_H), (200, 200, 200))
+        ImageDraw.Draw(right).text((20, 20), "no room map", fill=(0, 0, 0))
+    extras = (layout or {}).get("extras", [])
+    kept = [e.get("label", "") for e in extras if not e.get("dropped")]
+    dropped = [e.get("label", "") for e in extras if e.get("dropped")]
     cap = [f"{rec['task_id']}  |  {rec['scene']}  |  status {status}"]
     cap += textwrap.wrap("objects: " + ", ".join(o["raw_name"] for o in task_objects(rec)), 160)[:2]
-    cap += textwrap.wrap("extras: " + (", ".join(extras) if extras else "none"), 160)[:2]
+    cap += textwrap.wrap("extras kept: " + (", ".join(kept) if kept else "none") + "  |  dropped: "
+                         + (", ".join(dropped) if dropped else "none"), 160)[:2]
     cap += textwrap.wrap("notes: " + (notes or ""), 160)[:2]
     cap += textwrap.wrap("issues: " + ("; ".join(issues) if issues else "none"), 160)[:3]
     cap_h = 17 * len(cap) + 10
@@ -488,45 +489,81 @@ def contact_sheet(panels: list[Image.Image]) -> Image.Image:
 # ---------------------------------------------------------------- driver
 
 
-def run_task(rec: dict, images_root: Path, out: Path, args) -> dict:
+def new_result(rec: dict, args) -> dict:
+    return {"task_id": rec["task_id"], "scene": rec["scene"], "source_image": rec["source_image"],
+            "model": args.model, "api_base": args.api_base, "built_at": datetime.now(timezone.utc).isoformat(),
+            "room": None, "room_bbox": None, "floor_z": None, "supports": None, "camera_hint": None, "topdown": None,
+            "prompt": None, "status": "ok", "error": None, "thinking": "", "answer": "", "layout": None,
+            "issues": [], "extras_kept": 0, "extras_dropped": 0, "seconds": None}
+
+
+def prepare(rec: dict, backend, out: Path, args) -> tuple[dict, dict | None]:
+    """Room preparation for one task (main thread): pick, load, measure, render, draw and save the map.
+    Returns (result, supports). result.status is no_room or error when the model must not be called."""
     task_dir = out / rec["task_id"]
     task_dir.mkdir(parents=True, exist_ok=True)
+    result = new_result(rec, args)
+    try:
+        prep = backend.prepare_room(rec)
+    except Exception as e:  # noqa: BLE001 - recorded, the run goes on
+        result.update(status="error", error=f"room preparation failed: {type(e).__name__}: {e}")
+        return result, None
+    if prep is None:
+        missing = rec.get("_missing_existing", [])
+        result.update(status="no_room", error="no candidate room provides: " + (", ".join(missing) if missing else "(no candidates)"))
+        return result, None
+    supports = supports_for(rec, prep)
+    faces = [{"name": "surface", **prep["surface"]}] if prep.get("surface") else []
+    faces += [{"name": o["raw_name"], **f} for o in task_objects(rec) if o["kind"] == "existing"
+              for f in [(prep.get("existing_faces") or {}).get(o["raw_name"])] if f]
+    cam = prep["topdown"]["cam"]
+    img = Image.fromarray(np.asarray(prep["image"], dtype=np.uint8))
+    draw_topdown_map(img, cam, prep["bbox"], faces, prep.get("camera_hint")).save(task_dir / MAP_FILE)
+    result.update(room=prep["room"], room_bbox=prep["bbox"], floor_z=prep.get("floor_z", FLOOR_Z), supports=supports,
+                  camera_hint=prep.get("camera_hint"),
+                  topdown={"image": MAP_FILE, "cam": cam, "width": prep["topdown"]["width"], "height": prep["topdown"]["height"]})
+    return result, supports
+
+
+def run_task(rec: dict, result: dict, supports: dict | None, images_root: Path, out: Path, args, index) -> dict:
+    """The model call for a prepared task (worker thread). Writes <task>/layout.json either way."""
+    task_dir = out / rec["task_id"]
     image_path = images_root / rec["source_image"]
-    user_text = build_user_text(rec)
-    result = {"task_id": rec["task_id"], "scene": rec["scene"], "source_image": rec["source_image"],
-              "model": args.model, "api_base": args.api_base, "built_at": datetime.now(timezone.utc).isoformat(),
-              "prompt": {"system": SYSTEM_PROMPT, "user": user_text}, "status": "ok", "error": None,
-              "thinking": "", "answer": "", "layout": None, "issues": [], "seconds": None}
-    if not image_path.exists():
-        result.update(status="no_image", error=f"{image_path} not found")
-    else:
-        t0 = time.time()
-        try:
-            attempts = []
-            for seed in (FIRST_SEED, FIRST_SEED + 1):
-                resp = chat_completion(args.api_base, args.model, SYSTEM_PROMPT, user_text, image_path,
-                                       args.max_tokens, args.timeout, seed)
-                finish = resp["choices"][0].get("finish_reason")
-                attempts.append({"seed": seed, "finish_reason": finish, "usage": resp.get("usage")})
-                if finish != "length":
-                    break
-            thinking, answer, layout, perr = parse_answer(resp)
-            result.update(thinking=thinking, answer=answer, layout=layout, attempts=attempts,
-                          usage=resp.get("usage"), finish_reason=finish)
-            if perr:
-                result.update(status="parse_error", error=perr)
-        except urllib.error.HTTPError as e:
-            result.update(status="request_error", error=f"HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}")
-        except Exception as e:  # noqa: BLE001 - recorded, the run goes on
-            result.update(status="request_error", error=f"{type(e).__name__}: {e}")
-        if result["status"] == "ok":
+    if result["status"] in ("ok", "issues") and supports is not None:
+        user_text = build_user_text(rec, supports, result)
+        result["prompt"] = {"system": SYSTEM_PROMPT, "user": user_text}
+        if not image_path.exists():
+            result.update(status="no_image", error=f"{image_path} not found")
+        else:
+            t0 = time.time()
             try:
-                result["issues"] = validate(result["layout"], rec)
-                if result["issues"]:
-                    result["status"] = "issues"
-            except Exception as e:  # noqa: BLE001 - a validator bug must not look like a server fault
-                result.update(status="validation_error", error=f"{type(e).__name__}: {e}", layout=None)
-        result["seconds"] = round(time.time() - t0, 1)
+                attempts = []
+                for seed in (FIRST_SEED, FIRST_SEED + 1):
+                    resp = chat_completion(args.api_base, args.model, SYSTEM_PROMPT, user_text, [image_path, task_dir / MAP_FILE],
+                                           args.max_tokens, args.timeout, seed)
+                    finish = resp["choices"][0].get("finish_reason")
+                    attempts.append({"seed": seed, "finish_reason": finish, "usage": resp.get("usage")})
+                    if finish != "length":
+                        break
+                thinking, answer, layout, perr = parse_answer(resp)
+                result.update(thinking=thinking, answer=answer, layout=layout, attempts=attempts,
+                              usage=resp.get("usage"), finish_reason=finish)
+                if perr:
+                    result.update(status="parse_error", error=perr)
+            except urllib.error.HTTPError as e:
+                result.update(status="request_error", error=f"HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}")
+            except Exception as e:  # noqa: BLE001 - recorded, the run goes on
+                result.update(status="request_error", error=f"{type(e).__name__}: {e}")
+            if result["status"] == "ok":
+                try:
+                    kept, dropped = resolve_extras(result["layout"], index)
+                    result.update(extras_kept=kept, extras_dropped=dropped)
+                    result["issues"] = validate(result["layout"], rec, supports)
+                    if result["issues"]:
+                        result["status"] = "issues"
+                except Exception as e:  # noqa: BLE001 - a validator bug must not look like a server fault
+                    result.update(status="validation_error", error=f"{type(e).__name__}: {e}", layout=None)
+            result["seconds"] = round(time.time() - t0, 1)
     (task_dir / "layout.json").write_text(json.dumps(result, indent=1))
     return result
 
@@ -537,8 +574,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dataset", required=True, help="EARDataset/dataset.csv (its directory holds images/)")
     ap.add_argument("--out", required=True, help="EARDataset/sim_scenes")
     g = ap.add_mutually_exclusive_group()
-    g.add_argument("--tasks", type=int, default=None, help=f"pilot: N tasks with >= {MIN_INSERTS_FOR_PILOT} inserts, scenes round-robin")
+    g.add_argument("--tasks", type=int, default=None, help="pilot: N tasks with >= 2 inserts, scenes round-robin (scene_builder.select_tasks)")
     g.add_argument("--task-ids", default=None, help="comma-separated Task IDs to run")
+    g.add_argument("--limit", type=int, default=None, help="the first N manifest tasks")
+    ap.add_argument("--backend", default="molmospaces", choices=["molmospaces", "fake"])
+    ap.add_argument("--objects-metadata", default=None,
+                    help="asset metadata JSON(.gz) for matching extras (default: MolmoSpaces' own, sim environment)")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--api-base", default=None, help="OpenAI-compatible base URL (default $HOSTED_VLLM_API_BASE)")
     ap.add_argument("--max-tokens", type=int, default=16384, help="answer budget, thinking included")
@@ -561,30 +602,49 @@ def main(argv: list[str] | None = None) -> int:
         chosen = [by_id[t] for t in wanted]
     elif args.tasks is not None:
         chosen = select_tasks(manifest, args.tasks)
+    elif args.limit is not None:
+        chosen = manifest[: args.limit]
     else:
         chosen = manifest
     images_root = Path(args.dataset).parent / "images"
     out = Path(args.out)
     review = out / "layout_review"
     review.mkdir(parents=True, exist_ok=True)
-    print(f"layout: {len(chosen)} tasks, model {args.model} at {args.api_base}, {args.workers} in flight")
+    backend = make_backend(args.backend)
+    index = None
+    if args.objects_metadata or args.backend == "molmospaces":
+        index = ai.AssetIndex(ai.load_object_metadata(args.objects_metadata))
+    else:
+        print("layout: no --objects-metadata with the fake backend, every extra will be dropped")
+    print(f"layout: {len(chosen)} tasks, backend {args.backend}, model {args.model} at {args.api_base}, {args.workers} in flight")
 
     results: dict[str, dict] = {}
+    futures = []
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as ex:
-        for res in ex.map(lambda r: run_task(r, images_root, out, args), chosen):
+        for rec in chosen:  # rooms one at a time here, model calls in the pool as each room is ready
+            t0 = time.time()
+            result, supports = prepare(rec, backend, out, args)
+            print(f"prepared {rec['task_id']} {rec['scene']:<14} {result['status']:<10} {time.time() - t0:5.1f}s"
+                  + (f"  {result['error'][:80]}" if result.get("error") else ""), flush=True)
+            futures.append(ex.submit(run_task, rec, result, supports, images_root, out, args, index))
+        for fut in futures:
+            res = fut.result()
             results[res["task_id"]] = res
             print(f"{res['task_id']} {res['scene']:<14} {res['status']:<13} {res['seconds'] or 0:>6}s"
                   + (f"  {res['error'][:80]}" if res.get("error") else "")
-                  + (f"  issues: {len(res['issues'])}" if res.get("issues") else ""))
+                  + (f"  issues: {len(res['issues'])}" if res.get("issues") else ""), flush=True)
 
     panels, sheet_no, rows = [], 0, []
     for rec in chosen:
         res = results[rec["task_id"]]
         notes = (res.get("layout") or {}).get("notes", "")
+        task_dir = out / rec["task_id"]
+        cam = (res.get("topdown") or {}).get("cam")
         try:
-            panel = review_image(rec, images_root / rec["source_image"], res.get("layout"), res["issues"], notes, res["status"])
+            panel = review_image(rec, images_root / rec["source_image"], task_dir / MAP_FILE, cam, res.get("layout"),
+                                 res.get("supports") or {}, res["issues"], notes, res["status"])
         except Exception as e:  # noqa: BLE001 - one bad panel must not cost the run its sheets
-            panel = review_image(rec, None, None, res["issues"] + [f"review drawing failed: {e}"], notes, res["status"])
+            panel = review_image(rec, None, None, None, None, {}, res["issues"] + [f"review drawing failed: {e}"], notes, res["status"])
         panel.save(review / f"{rec['task_id']}.png")
         panels.append(panel)
         if len(panels) == SHEET_COLS * SHEET_ROWS:
@@ -592,11 +652,14 @@ def main(argv: list[str] | None = None) -> int:
             sheet_no += 1
             panels = []
         lay = res.get("layout") or {}
+        room = res.get("room") or {}
         rows.append({"task_id": rec["task_id"], "scene": rec["scene"], "status": res["status"],
+                     "house": room.get("house", ""), "room_id": room.get("room_id") or "",
                      "objects": len(task_objects(rec)), "returned": len(lay.get("objects", [])),
                      "visible": sum(bool(e.get("visible")) for e in lay.get("objects", [])),
-                     "extras": len(lay.get("extras", [])), "finish_reason": res.get("finish_reason") or "",
-                     "seconds": res.get("seconds"), "issues": "; ".join(res["issues"]), "error": res.get("error") or ""})
+                     "extras_kept": res.get("extras_kept", 0), "extras_dropped": res.get("extras_dropped", 0),
+                     "finish_reason": res.get("finish_reason") or "", "seconds": res.get("seconds"),
+                     "issues": "; ".join(res["issues"]), "error": res.get("error") or ""})
     if panels:
         contact_sheet(panels).save(review / f"sheet_{sheet_no:03d}.png")
         sheet_no += 1
