@@ -830,6 +830,23 @@ class FakeBackend(Backend):
 # ================================================================ MolmoSpaces backend
 
 
+def fix_texture_gridlayout(xml: str) -> str:
+    """MuJoCo 3.5's XML writer pads a texture's gridlayout to 12 characters, and its reader then
+    rejects the file ("gridlayout length must match gridsize") whenever gridsize is not 3 x 4: the
+    THOR skyboxes use gridsize 2 x 4. Cut each gridlayout to rows x columns characters and drop it
+    for the default 1 x 1 grid."""
+    def one(m: re.Match) -> str:
+        tag = m.group(0)
+        layout = re.search(r'\sgridlayout="([^"]*)"', tag)
+        if not layout:
+            return tag
+        size = re.search(r'gridsize="(\d+)\s+(\d+)"', tag)
+        n = int(size.group(1)) * int(size.group(2)) if size else 1
+        return tag.replace(layout.group(0), "" if n == 1 else f' gridlayout="{layout.group(1)[:n]}"')
+
+    return re.sub(r"<texture\b[^>]*>", one, xml)
+
+
 def _absolutize_assets(spec, base_dir: Path) -> None:
     """Rewrite every mesh/texture/hfield file reference of a spec to an absolute path, so the
     assembled scene can be written anywhere and still load."""
@@ -942,7 +959,7 @@ class MolmoBuiltScene(BuiltScene):
     def save(self, task_dir: Path) -> dict:
         task_dir.mkdir(parents=True, exist_ok=True)
         stem = self.record["scene_stem"]
-        (task_dir / f"{stem}.xml").write_text(self.spec.to_xml())
+        (task_dir / f"{stem}.xml").write_text(fix_texture_gridlayout(self.spec.to_xml()))
         objects = dict(self.house_metadata.get("objects", {}))
         room_idx = int(re.sub(r"\D", "", self.record.get("room_id") or "0") or 0)
         for p in self.record["placements"]:
@@ -1368,7 +1385,8 @@ class MolmoSpacesBackend(Backend):
         mj = self.mj
         rec = json.loads((task_dir / "record.json").read_text())
         xml = task_dir / rec["scene_xml"]
-        spec = mj.MjSpec.from_file(str(xml))
+        # parsed from text so scenes saved before the gridlayout fix load too (asset paths are absolute)
+        spec = mj.MjSpec.from_string(fix_texture_gridlayout(xml.read_text()))
         model = spec.compile()
         data = mj.MjData(model)
         meta_path = task_dir / f"{rec['scene_stem']}_metadata.json"
