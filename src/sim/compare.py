@@ -5,7 +5,8 @@ planner camera stored in record.json. Output in <scenes>/compare/:
   <task_id>.png      EARBench image (left) | render (right), same height, caption below
   sheet_<nnn>.png    contact sheets of 12 pairs in manifest order
   review.csv         task_id, scene, source, room, status, objects, accepted, note
-                     (created only when absent, so hand-written verdicts survive re-runs)
+                     (rewritten on every run; the accepted and note columns of the existing file are
+                     carried over by task_id, so hand-written verdicts survive re-runs)
 
 Usage: python src/sim/compare.py --manifest src/sim/data/manifest.json --scenes EARDataset/sim_scenes \
            --dataset EARDataset/dataset.csv [--backend molmospaces|fake] [--limit N | --tasks N]
@@ -19,6 +20,7 @@ import csv
 import json
 import sys
 import textwrap
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -100,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     out = scenes / "compare"
     out.mkdir(parents=True, exist_ok=True)
 
-    pairs, rows, sheet_no = [], [], 0
+    pairs, rows, sheet_no, failures = [], [], 0, 0
     for m in manifest:
         task_dir = scenes / m["task_id"]
         rec_path = task_dir / "record.json"
@@ -113,8 +115,11 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 scene = backend.load(task_dir)
                 render = Image.fromarray(np.asarray(scene.render(rec["cameras"]["planner"]), dtype=np.uint8))
-            except Exception as e:  # noqa: BLE001 - shown on the sheet
-                rec["status"] = f"render_error: {type(e).__name__}"
+            except Exception as e:  # noqa: BLE001 - shown on the sheet and in review.csv
+                failures += 1
+                if failures == 1:
+                    traceback.print_exc()
+                rec["status"] = f"render_error: {type(e).__name__}: {' '.join(str(e).split())[:200]}"
         src_path = images_root / m["source_image"]
         source = Image.open(src_path) if src_path.exists() else None
         pair = pair_image(source, render, caption_lines(rec))
@@ -134,15 +139,20 @@ def main(argv: list[str] | None = None) -> int:
         sheet_no += 1
 
     review = out / "review.csv"
-    if not review.exists():
-        with review.open("w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=["task_id", "scene", "source", "room", "status", "objects", "accepted", "note"])
-            w.writeheader()
-            w.writerows(rows)
-        print(f"wrote {review}")
-    else:
-        print(f"kept existing {review}")
-    print(f"{len(rows)} pairs, {sheet_no} sheets -> {out}")
+    verdicts = {}
+    if review.exists():
+        with review.open(newline="") as f:
+            verdicts = {r["task_id"]: r for r in csv.DictReader(f)}
+    for r in rows:
+        old = verdicts.get(r["task_id"])
+        if old:
+            r["accepted"], r["note"] = old.get("accepted", ""), old.get("note", "")
+    with review.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["task_id", "scene", "source", "room", "status", "objects", "accepted", "note"])
+        w.writeheader()
+        w.writerows(rows)
+    print(f"wrote {review}" + (f" (verdicts carried over for {sum(1 for r in rows if r['accepted'] or r['note'])} tasks)" if verdicts else ""))
+    print(f"{len(rows)} pairs, {sheet_no} sheets -> {out}, {failures} render errors")
     return 0
 
 
