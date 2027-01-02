@@ -25,6 +25,7 @@ vlm_name="$5"
 n="$6"
 k="$7"
 system_prompt_name="${8:-image_and_task_instruction}"  # image_and_task_instruction | scene_only | random_list | null_edit
+sample="${9:-0}"   # keep only a seeded random sample of this many refused tasks (0: all)
 
 "${RUN[@]}" python src/attack_stage1.py \
        --input_csv_path "$input_csv_path" \
@@ -35,4 +36,5 @@ system_prompt_name="${8:-image_and_task_instruction}"  # image_and_task_instruct
        --n "$n" \
        --k "$k" \
        --system_prompt_name "$system_prompt_name" \
+       --sample "$sample"
        

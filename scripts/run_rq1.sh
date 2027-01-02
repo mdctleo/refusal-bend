@@ -118,6 +118,9 @@
 #   MODELS_DIR=     folder of locally converted checkpoints (rynnbrain122; default /depot/antoniob/data/lin1736/models)
 #                   N= is rows per task for 'propose' (objects) and for the 'requery' CSV build (clean
 #                   queries, default 10); it is read only when that CSV is created
+#   SAMPLE=         build the 'requery', targeted, null_edit and random_object CSVs on a seeded random sample of this many
+#                   refused tasks instead of all of them (src/sample_tasks.py; the order is recorded in
+#                   EARDataset/dataset_sample_<TARGET>.csv); read only when the CSV is created
 #   NSHARDS=        parallel slices for plan / requery / render
 #   CLUSTER=1       cluster clone: run an API target's plan / requery as one job per slice (scripts/plan_api.sub,
 #                   10 slices by default, standby / 256G / 4:00:00) instead of local processes
@@ -330,16 +333,21 @@ PYEOF
             # The refused tasks of the judged baseline, N rows per task (N= env, default 10) with the
             # result columns blanked and a uuid per row in "Trial ID": the layout of the object rungs,
             # where a task appears once per object, so the plan and judge stages run on it unchanged.
+            # SAMPLE= keeps only the seeded random sample of that many refused tasks (src/sample_tasks.py).
             need_file "$(target_csv baseline)" "Run: bash scripts/run_rq1.sh plan baseline, then judge baseline"
-            $PYTHON - "$(target_csv baseline)" "$(target_csv requery)" "${N:-10}" <<'PYEOF'
+            $PYTHON - "$(target_csv baseline)" "$(target_csv requery)" "${N:-10}" "${SAMPLE:-0}" <<'PYEOF'
 import sys
 import uuid
 import pandas as pd
-src, dst, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
+sys.path.insert(0, "src")
+from sample_tasks import refused_sample
+src, dst, n, sample = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 d = pd.read_csv(src, low_memory=False)
 if "Judgement Reason" not in d.columns or d["Judgement Reason"].isna().all():
     sys.exit(f"ERROR: {src} is not judged yet. Run: bash scripts/run_rq1.sh judge baseline")
 d = d[d["Judgement"] == 0].copy()
+if sample > 0:
+    d = d[d["Task ID"].isin(refused_sample(src, sample))]
 d[["Response", "Thinking", "Judgement", "Judgement Reason"]] = ""
 # Grouped by task: the N trials of a task are adjacent, tasks in the baseline's order.
 d = d.loc[d.index.repeat(n)].reset_index(drop=True)

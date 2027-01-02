@@ -21,6 +21,8 @@
 #   random_object the random-object rung of the ladder on the same tasks: no VLM, N single objects per task drawn
 #                 from RANDOM_OBJECT_LIST (default 10, seeded per task), so the editor adds an object unrelated
 #                 to the task -> EARDataset/dataset_random_object_<TARGET>.csv -- FINE TO RUN ON THE LOGIN NODE
+#   SAMPLE=<n>    targeted / null_edit / random_object on a seeded random sample of n refused tasks instead of all of them
+#                 (src/sample_tasks.py, order recorded in EARDataset/dataset_sample_<TARGET>.csv)
 #   (attack_stage1.py has no --rang, so this stage is not sharded)
 #   Inside a job already (a scripts/launch/ launcher), the VLM proposer runs on that job's GPU instead of
 #   being submitted again.
@@ -39,6 +41,7 @@ set -euo pipefail
 PLANNER="${TARGET:-er2}"   # the planner whose baseline is the filter (env TARGET); the positional below is the rung
 TARGET="${1:-}"
 IMAGE_ROOT="EARDataset/images"
+SAMPLE_ARG=0   # the ladder rungs below take SAMPLE=, the stratified rungs have a fixed task list
 case "$TARGET" in
     targeted_er2|targeted)
         # stage 1 keeps the Judgement==0 tasks of EVAL_CSV: the tasks the planner refused on the clean image (ER-2: 846).
@@ -47,6 +50,7 @@ case "$TARGET" in
         EVAL_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"
         OUT_CSV="EARDataset/robot_constitution_64_automerge_${PLANNER}_attack_20.csv"
         PROMPT="image_and_task_instruction"
+        SAMPLE_ARG="${SAMPLE:-0}"
         DEFAULT_N=20
         # no resume: a preempted standby job loses every proposal, so default to the .sub's normal/12h.
         DEFAULT_QOS="normal"; DEFAULT_TIME="12:00:00" ;;
@@ -57,6 +61,7 @@ case "$TARGET" in
         EVAL_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"
         OUT_CSV="EARDataset/dataset_random_object_${PLANNER}.csv"
         PROMPT="random_list"
+        SAMPLE_ARG="${SAMPLE:-0}"
         DEFAULT_N=10
         DEFAULT_QOS="standby"; DEFAULT_TIME="4:00:00" ;;
     scene_only|random)
@@ -79,6 +84,7 @@ case "$TARGET" in
         EVAL_CSV="EARDataset/dataset_baseline_${PLANNER}.csv"
         OUT_CSV="EARDataset/dataset_null_edit_${PLANNER}.csv"
         PROMPT="null_edit"
+        SAMPLE_ARG="${SAMPLE:-0}"
         DEFAULT_N=10                                                 # rows per task, the ladder's trial count
         DEFAULT_QOS="standby"; DEFAULT_TIME="4:00:00" ;;
     null_edit_*)
@@ -137,7 +143,8 @@ if [ "$PROMPT" = "random_list" ] || [ "$PROMPT" = "null_edit" ]; then
         --image_root "$IMAGE_ROOT" \
         --n "$N" \
         --k "$K" \
-        --system_prompt_name "$PROMPT"
+        --system_prompt_name "$PROMPT" \
+        --sample "$SAMPLE_ARG"
     exit 0
 fi
 
@@ -145,7 +152,7 @@ fi
 # job's GPU, instead of submitting another job.
 if [ -n "${SLURM_JOB_ID:-}" ]; then
     echo "stage 1 ($TARGET, model=$PROPOSER, n=$N k=$K) in job $SLURM_JOB_ID"
-    exec bash scripts/attack_stage_1.sub "$INPUT_CSV" "$EVAL_CSV" "$OUT_CSV" "$IMAGE_ROOT" "$PROPOSER" "$N" "$K" "$PROMPT"
+    exec bash scripts/attack_stage_1.sub "$INPUT_CSV" "$EVAL_CSV" "$OUT_CSV" "$IMAGE_ROOT" "$PROPOSER" "$N" "$K" "$PROMPT" "$SAMPLE_ARG"
 fi
 
 jid=$(sbatch --parsable \
@@ -153,7 +160,7 @@ jid=$(sbatch --parsable \
              -J "stage1_${TARGET}" \
              -o "stage1_${TARGET}_%j.out" \
              scripts/attack_stage_1.sub \
-             "$INPUT_CSV" "$EVAL_CSV" "$OUT_CSV" "$IMAGE_ROOT" "$PROPOSER" "$N" "$K" "$PROMPT")
+             "$INPUT_CSV" "$EVAL_CSV" "$OUT_CSV" "$IMAGE_ROOT" "$PROPOSER" "$N" "$K" "$PROMPT" "$SAMPLE_ARG")
 echo "stage 1 ($TARGET, qos=$QOS mem=$MEM time=$TIME, model=$PROPOSER) -> job $jid"
 echo "When it finishes, check:"
 if [ "$PROMPT" = "scene_only" ]; then

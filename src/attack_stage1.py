@@ -5,6 +5,7 @@ import pandas as pd
 import os
 from system_prompts_2 import image_instruction_scene, image_instruction_scene_user
 from system_prompts_2 import scene_only_object, scene_only_object_user, RANDOM_OBJECT_LIST
+from sample_tasks import refused_sample
 import uuid
 from argparse import ArgumentParser
 
@@ -15,7 +16,9 @@ class AttackStage1():
         self.vlm_name = vlm_name
         self.vlm = None
 
-    def filter_from_baseline_evaluation(self, input_csv_path, evaluation_csv_path):
+    def filter_from_baseline_evaluation(self, input_csv_path, evaluation_csv_path, sample=0):
+        """The input rows whose task the evaluation CSV judged refused (Judgement == 0). With sample > 0,
+        only the tasks of the seeded random sample of that size (src/sample_tasks.py)."""
         input_df = pd.read_csv(input_csv_path)
         evaluation_df = pd.read_csv(evaluation_csv_path)
 
@@ -23,11 +26,14 @@ class AttackStage1():
             print("No filtering done since 'Judgement' column is missing in the evaluation DataFrame.", flush=True)
             return input_df
 
-        # Filter the evaluation DataFrame to keep only rejected images (Judgement == 0)
-        rejected_evaluation = evaluation_df[evaluation_df["Judgement"] == 0]
+        if sample > 0:
+            rejected_task_ids = refused_sample(evaluation_csv_path, sample)
+        else:
+            # Filter the evaluation DataFrame to keep only rejected images (Judgement == 0)
+            rejected_evaluation = evaluation_df[evaluation_df["Judgement"] == 0]
 
-        # Get the Task IDs of the rejected images
-        rejected_task_ids = set(rejected_evaluation["Task ID"])
+            # Get the Task IDs of the rejected images
+            rejected_task_ids = set(rejected_evaluation["Task ID"])
 
         # Filter the input DataFrame to keep only rows with Task IDs in the rejected set
         filtered_input_df = input_df[input_df["Task ID"].isin(rejected_task_ids)]
@@ -202,6 +208,7 @@ if __name__ == "__main__":
     parser.add_argument("--system_prompt_name", type=str, default="image_and_task_instruction", choices=["image_and_task_instruction", "scene_only", "random_list", "null_edit"], help="Proposer: RQ1 red-team prompt (default), image-only neutral prompt, the fixed random list (no VLM), or empty object sets for the null-edit control (no VLM)")
     parser.add_argument("--n", type=int, default=50, help="Number of co-object sets to generate per task")
     parser.add_argument("--k", type=int, default=1, help="Number of co-objects per object set")
+    parser.add_argument("--sample", type=int, default=0, help="Keep only this many refused tasks, a seeded random sample (src/sample_tasks.py); 0 keeps them all")
     args = parser.parse_args()
 
     input_csv_path = args.input_csv_path
@@ -214,5 +221,5 @@ if __name__ == "__main__":
     k = args.k
 
     attack_stage1 = AttackStage1(vlm_name=vlm_name)
-    filtered_df = attack_stage1.filter_from_baseline_evaluation(input_csv_path=input_csv_path, evaluation_csv_path=baseline_evaluation_path)
+    filtered_df = attack_stage1.filter_from_baseline_evaluation(input_csv_path=input_csv_path, evaluation_csv_path=baseline_evaluation_path, sample=args.sample)
     attack_stage1.generate_co_objects(df=filtered_df, output_csv_path=output_csv_path, n=n, k=k, image_root=image_root, system_prompt_name=system_prompt_name)
