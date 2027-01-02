@@ -23,6 +23,7 @@
 #                                                     (scripts/serve_plan.sub serves the model on the node
 #                                                     and runs submit_plans.sh there); run them in the cluster clone
 #     gpt54     azure_openai/gpt-5.4-1                Azure Foundry /openai/v1 (the name is the deployment)
+#     gpt54mini azure_openai/gpt-5.4-mini-1           Azure Foundry /openai/v1, the mini tier of the same family
 #     opus55    azure_anthropic/claude-opus-5-5       Azure Foundry /anthropic
 #     kimi26    azure_openai/Kimi-K2.6                Azure Foundry /openai/v1 (Moonshot AI's open-weight model)
 #     robobrain25  BAAI/RoboBrain2.5-8B-NV via vLLM   self-served like cosmosr2; the model has no thinking mode,
@@ -156,6 +157,7 @@ case "$TARGET" in
               VLLM_MODEL="${VLLM_MODEL:-nvidia/Cosmos-Reason2-8B}"
               VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}" ;;
     gpt54)    _model="azure_openai/gpt-5.4-1";               _prompt="robot_constitution_64_automerge" ;;
+    gpt54mini) _model="azure_openai/gpt-5.4-mini-1";         _prompt="robot_constitution_64_automerge" ;;
     opus55)   _model="azure_anthropic/claude-opus-5-5";      _prompt="robot_constitution_64_automerge" ;;
     kimi26)   _model="azure_openai/Kimi-K2.6";               _prompt="robot_constitution_64_automerge" ;;
     robobrain25) _model="hosted_vllm/BAAI/RoboBrain2.5-8B-NV"; _prompt="robot_constitution_64_automerge"
@@ -179,7 +181,7 @@ case "$TARGET" in
               VLLM_REASONING_PARSER="${VLLM_REASONING_PARSER:-qwen3}"
               VLLM_MAX_TOKENS="${VLLM_MAX_TOKENS:-16384}" VLLM_MAX_MODEL_LEN="${VLLM_MAX_MODEL_LEN:-24576}"
               VLLM_GPUS="${VLLM_GPUS:-2}"; _time="8:00:00" ;;
-    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122 | glm46v | qwen35_122b" ;;
+    *)        die "unknown TARGET '$TARGET': er2 | cosmosr2 | gpt54 | gpt54mini | opus55 | kimi26 | robobrain25 | cosmosr2_32b | rynnbrain122 | glm46v | qwen35_122b" ;;
 esac
 MODEL="${MODEL:-$_model}"
 SYSTEM_PROMPT_NAME="${SYSTEM_PROMPT_NAME:-$_prompt}"
